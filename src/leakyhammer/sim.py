@@ -281,3 +281,29 @@ def latency_profile(defense: Defense, out_dir: Path) -> Simulation:
         programs,
         _cwd(),
     )
+
+
+def program(
+    config_path: Path,
+    binary: Path,
+    args: str,
+    out_dir: Path,
+    max_insts: int,
+) -> Simulation:
+    """Returns a simulation running one ordinary program on one CPU.
+
+    The program is started as "./<name>" from its own directory, which must
+    hold its input files, and the run stops after "max_insts" committed
+    instructions, so every run of a benchmark does the same amount of work
+    whatever the memory system is. "config_path" is any Ramulator2 config,
+    including one without a defense.
+    """
+    out_dir = Path(out_dir)
+    command = _gem5_command(out_dir, 1, config_path, [binary], [args])
+    # The binaries-directory override does not apply: inputs sit beside it.
+    command = [
+        f"--cmd=./{binary.name}" if a.startswith("--cmd=") else a
+        for a in command
+    ]
+    command.append(f"--maxinsts={max_insts}")
+    return Simulation(command, out_dir, config_path, [binary], binary.parent)

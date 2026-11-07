@@ -17,6 +17,7 @@ An experiment is a package under `src/leakyhammer/experiments/<name>/`:
 | `noise_sweep` | BER and capacity per defense, with and without background noise. | `python -m leakyhammer.experiments.noise_sweep.run --config default -j 32` |
 | `poc` | A short text message through each defense. | `python -m leakyhammer.experiments.poc.run --config default` |
 | `latency_profile` | Single-process access latency under PRAC, showing the back-off spikes. | `python -m leakyhammer.experiments.latency_profile.run --config default` |
+| `spec_slowdown` | Slowdown of SPEC CPU2017 benchmarks (staged from a licensed install, never committed) under each defense, against no defense. | `python -m leakyhammer.experiments.spec_slowdown.run --config default -j 30` |
 
 Each experiment's own `README.md` says how to run it and what data it provides.
 

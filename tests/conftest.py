@@ -175,3 +175,21 @@ def latency_log() -> Callable[..., str]:
         return "\n".join(["Dump Begin", *dump, "Frontend:", ""])
 
     return build
+
+
+@pytest.fixture
+def sim_stats() -> Callable[..., str]:
+    """Returns a builder of gem5's "stats.txt", in the format it prints."""
+
+    def build(seconds: float = 0.001857, insts: int = 5000003) -> str:
+        """Returns a statistics dump of a run of "insts" instructions."""
+        return (
+            "---------- Begin Simulation Statistics ----------\n"
+            f"simSeconds {seconds:>38.6f} # Seconds simulated (Second)\n"
+            "simTicks 1856843964 # Ticks simulated (Tick)\n"
+            f"simInsts {insts:>38d} # Instructions simulated (Count)\n"
+            "system.cpu.ipc 0.896683 # IPC ((Count/Cycle))\n"
+            "\n---------- End Simulation Statistics   ----------\n"
+        )
+
+    return build

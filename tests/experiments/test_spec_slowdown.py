@@ -1,0 +1,215 @@
+"""The SPEC slowdown experiment."""
+
+import shutil
+from pathlib import Path
+from typing import Any, Callable, Dict, Optional
+
+import pytest
+import yaml
+
+from leakyhammer import paths, results, sim
+from leakyhammer.experiments.spec_slowdown import main as slow
+from leakyhammer.experiments.spec_slowdown import plot as slowplot
+from leakyhammer.experiments.spec_slowdown import run as slowrun
+
+_BENCH = slow.Benchmark("mcf_r", "inp.in 0")
+
+
+def _fake_run(stats_text: str) -> Callable[..., Path]:
+    """Returns a stand-in for "Simulation.run" that writes "stats_text"."""
+
+    def run(self: sim.Simulation, timeout: Optional[float] = None) -> Path:
+        (self.out_dir / "m5out").mkdir(parents=True, exist_ok=True)
+        (self.out_dir / "m5out" / "stats.txt").write_text(stats_text)
+        return self.log_path
+
+    return run
+
+
+@pytest.fixture
+def staged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A staged fake benchmark directory, in place of the SPEC binaries."""
+    root = tmp_path / "spec-binaries"
+    (root / "mcf_r").mkdir(parents=True)
+    (root / "mcf_r" / "mcf_r").write_text("binary")
+    (root / "mcf_r" / "inp.in").write_text("input")
+    monkeypatch.setattr(paths, "SPEC_BIN_DIR", root)
+    return root
+
+
+def _records(seconds: Dict[str, float]) -> Dict[str, Dict[str, Any]]:
+    """Returns ok records for mcf_r under each defense of "seconds"."""
+    return {
+        slow.trial_name("mcf_r", d): {"status": "ok", "sim_seconds": s}
+        for d, s in seconds.items()
+    }
+
+
+@pytest.mark.unit
+def test_default_config_compares_every_defense_with_the_baseline() -> None:
+    """The shipped config has the baseline and all four defenses."""
+    config = slow.load_config("default")
+    assert config.defenses == (
+        "baseline",
+        "baseline_allbank",
+        "prac",
+        "rfm",
+        "dream",
+        "rrs",
+    )
+    assert all(slow.config_path(d, Path("/x")) for d in config.defenses[:1])
+
+
+@pytest.mark.unit
+def test_config_without_a_baseline_is_rejected(tmp_path: Path) -> None:
+    """Slowdown is a ratio to the baseline, so the baseline is required."""
+    path = tmp_path / "c.yaml"
+    path.write_text(
+        "max_insts: 1\ndefenses: [prac]\nbenchmarks: [{name: a, args: b}]\n"
+    )
+    with pytest.raises(ValueError, match="baseline"):
+        slow.load_config(path)
+
+
+@pytest.mark.unit
+def test_unknown_defense_is_rejected() -> None:
+    """A misspelled defense fails instead of silently dropping a bar."""
+    with pytest.raises(ValueError, match="Unknown defense 'pracc'"):
+        slow.check_defense("pracc")
+
+
+@pytest.mark.unit
+def test_allbank_control_is_dream_without_its_plugin(tmp_path: Path) -> None:
+    """The control keeps DREAM-C's controller and refresh, minus the plugin."""
+    control = yaml.safe_load(
+        slow.config_path(slow.ALLBANK_BASELINE, tmp_path).read_text()
+    )
+    dream = yaml.safe_load(
+        slow.DEFENSES["dream"].config_path.read_text(encoding="utf-8")
+    )
+    controller = control["MemorySystem"]["BHDRAMController"]
+    assert "plugins" not in controller
+    expected = dream["MemorySystem"]["BHDRAMController"]
+    assert controller["RefreshManager"] == expected["RefreshManager"]
+    assert "plugins" in expected
+
+
+@pytest.mark.unit
+def test_trial_records_time_and_runs_in_a_private_copy(
+    results_root: Path,
+    staged: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sim_stats: Callable[..., str],
+) -> None:
+    """A trial stores the simulated time; its working copy is gone after."""
+    monkeypatch.setattr(
+        sim.Simulation, "run", _fake_run(sim_stats(0.002, 1000))
+    )
+    batch = results.batch_dir("spec_slowdown", "t")
+    record = slow.run_trial(_BENCH, "dream", 1000, batch)
+    assert record["status"] == "ok" and record["sim_seconds"] == 0.002
+    assert not (batch / "mcf_r_dream" / "work").exists()
+    assert (staged / "mcf_r" / "inp.in").is_file()
+
+
+@pytest.mark.unit
+def test_program_that_stops_early_is_a_failed_trial(
+    results_root: Path,
+    staged: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sim_stats: Callable[..., str],
+) -> None:
+    """A run short of the cap is failed: its time is not comparable.
+
+    A benchmark that exits at once on a missing input would otherwise report a
+    tiny time and look like the fastest configuration.
+    """
+    monkeypatch.setattr(
+        sim.Simulation, "run", _fake_run(sim_stats(1e-6, 12916))
+    )
+    record = slow.run_trial(
+        _BENCH, "baseline", 1000000, results.batch_dir("spec_slowdown", "t")
+    )
+    assert (
+        record["status"] == "failed" and "12916 of 1000000" in record["error"]
+    )
+
+
+@pytest.mark.unit
+def test_crashed_simulation_is_recorded_as_failed(
+    results_root: Path, staged: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A gem5 crash is stored with its error, not raised."""
+
+    def crash(self: sim.Simulation, timeout: Optional[float] = None) -> Path:
+        raise RuntimeError("gem5 exited with status 1")
+
+    monkeypatch.setattr(sim.Simulation, "run", crash)
+    record = slow.run_trial(
+        _BENCH, "prac", 10, results.batch_dir("spec_slowdown", "t")
+    )
+    assert record["status"] == "failed" and "status 1" in record["error"]
+
+
+@pytest.mark.unit
+def test_slowdowns_are_ratios_to_the_baseline() -> None:
+    """The baseline is 1.0 and a defense is its time over the baseline's."""
+    config = slow.SlowdownConfig("t", 1, ("baseline", "prac"), (_BENCH,))
+    table = slowplot.slowdowns(config, _records({"baseline": 2.0, "prac": 3.0}))
+    assert table["mcf_r"] == {"baseline": 1.0, "prac": 1.5}
+    assert table[slowplot.MEAN] == pytest.approx({"baseline": 1.0, "prac": 1.5})
+
+
+@pytest.mark.unit
+def test_benchmark_with_a_failed_trial_is_left_out_whole() -> None:
+    """No partial group: a missing defense drops the benchmark, not a bar."""
+    config = slow.SlowdownConfig("t", 1, ("baseline", "prac"), (_BENCH,))
+    records = _records({"baseline": 2.0})
+    assert slowplot.slowdowns(config, records) == {}
+    records[slow.trial_name("mcf_r", "prac")] = {"status": "failed"}
+    assert slowplot.slowdowns(config, records) == {}
+
+
+@pytest.mark.unit
+def test_figure_and_table_are_written(tmp_path: Path) -> None:
+    """A table of slowdowns becomes a non-empty figure and a CSV."""
+    table = {
+        "mcf_r": {"baseline": 1.0, "prac": 1.02},
+        "geomean": {"baseline": 1.0, "prac": 1.02},
+    }
+    out = tmp_path / "f.pdf"
+    slowplot.plot_slowdown(table, ("baseline", "prac"), str(out), 1000000)
+    slowplot.write_table(table, str(tmp_path / "t.csv"))
+    assert out.stat().st_size > 1000
+    assert (tmp_path / "t.csv").read_text().splitlines()[
+        0
+    ] == "benchmark,baseline,prac"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("module", [slowrun, slowplot])
+def test_run_and_plot_require_a_config(module: Any) -> None:
+    """run.py and plot.py refuse to start without --config."""
+    with pytest.raises(SystemExit):
+        module.main([])
+
+
+@pytest.mark.experiment
+@pytest.mark.slow
+def test_a_staged_benchmark_runs_under_the_baseline_and_a_defense(
+    monkeypatch: pytest.MonkeyPatch, require_simulator: None
+) -> None:
+    """Under gem5, one staged benchmark runs under two configs alike."""
+    # Not under /tmp: gem5 redirects guest paths there (see the README).
+    root = paths.BUILD_DIR / "test-results"
+    monkeypatch.setattr(paths, "RESULTS_DIR", root)
+    shutil.rmtree(root, ignore_errors=True)
+    if not (paths.SPEC_BIN_DIR / "mcf_r" / "mcf_r").exists():
+        pytest.skip("mcf_r is not staged; run tools/stage-spec 505.mcf_r")
+    batch = results.batch_dir("spec_slowdown", "e2e")
+    base = slow.run_trial(_BENCH, "baseline", 1000000, batch)
+    defended = slow.run_trial(_BENCH, "rfm", 1000000, batch)
+    assert base["status"] == "ok", base["error"]
+    assert defended["status"] == "ok", defended["error"]
+    assert base["insts"] == defended["insts"]
+    shutil.rmtree(root, ignore_errors=True)
