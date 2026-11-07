@@ -362,3 +362,15 @@ def test_work_dir_path_length_is_the_same_for_every_defense(
     dirs = {slow.work_dir(tmp_path, "omnetpp_r", d) for d in names}
     assert len(dirs) == len(names)
     assert len({len(str(d)) for d in dirs}) == 1
+
+
+@pytest.mark.unit
+def test_count_mitigations_counts_debug_lines(tmp_path: Path) -> None:
+    """Each "T_TH hit" line of DREAM-C's debug log is one mitigation."""
+    log = tmp_path / "sim.log"
+    log.write_text(
+        "warn: x\n[Ramulator::DREAM] T_TH hit: rank=0 clk=1\n"
+        "info\n[Ramulator::DREAM] T_TH hit: rank=1 clk=9\n",
+        encoding="utf-8",
+    )
+    assert slow.count_mitigations(log) == 2
