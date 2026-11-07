@@ -26,6 +26,7 @@ from leakyhammer.experiments.spec_slowdown.main import (
     EXPERIMENT,
     SlowdownConfig,
     load_config,
+    split_threshold,
     trial_name,
 )
 
@@ -209,6 +210,50 @@ def plot_overview(
     plt.close(fig)
 
 
+def plot_threshold(
+    table: Dict[str, Dict[str, float]],
+    config: SlowdownConfig,
+    out_path: str,
+) -> None:
+    """Draws the geometric-mean slowdown of each technique against T_RH.
+
+    One line per technique whose configurations carry a threshold, and a
+    dashed line for the baseline (1.0x), which a threshold approaching
+    infinity should approach.
+    """
+    lines: Dict[str, List[Any]] = {}
+    for defense in config.defenses:
+        base, trh = split_threshold(defense)
+        if trh is not None:
+            lines.setdefault(base, []).append((trh, table[MEAN][defense]))
+    fig, ax = plt.subplots(figsize=(3.4, 2.4))
+    ax.axhline(
+        1.0, color="black", linewidth=0.8, linestyle="--", label="Baseline"
+    )
+    for base, points in lines.items():
+        points.sort()
+        ax.plot(
+            [p[0] for p in points],
+            [p[1] for p in points],
+            marker="o",
+            markersize=3,
+            linewidth=1,
+            label=LABELS.get(base, base),
+        )
+    thresholds = sorted({p[0] for pts in lines.values() for p in pts})
+    ax.set_xscale("log", basex=2)
+    ax.set_xticks(thresholds)
+    ax.set_xticklabels([str(t) for t in thresholds], fontsize=6)
+    ax.minorticks_off()
+    ax.tick_params(axis="y", labelsize=6)
+    ax.set_xlabel("RowHammer threshold $T_{RH}$", fontsize=7)
+    ax.set_ylabel("Geomean slowdown", fontsize=7)
+    ax.legend(fontsize=6, frameon=False)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(out_path)
+    plt.close(fig)
+
+
 def write_table(table: Dict[str, Dict[str, float]], path: str) -> None:
     """Writes the slowdowns as a CSV with one row per group."""
     defenses = list(next(iter(table.values())))
@@ -256,7 +301,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     names = [f.format(config=config.name) for f in (FIGURE_FILE, PNG_FILE)]
     table_name = TABLE_FILE.format(config=config.name)
     for name in names:
-        if config.figure == "overview":
+        if config.figure == "threshold":
+            plot_threshold(table, config, str(batch / name))
+        elif config.figure == "overview":
             plot_overview(table, config, str(batch / name))
         else:
             plot_slowdown(
@@ -265,7 +312,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     write_table(table, str(batch / table_name))
     print(f"wrote {batch / names[0]}, {names[1]} and {table_name}")
     # The overview is meant to have placeholders; the other figure is not.
-    return 1 if skipped and config.figure != "overview" else 0
+    return 1 if skipped and config.figure == "grouped" else 0
 
 
 if __name__ == "__main__":

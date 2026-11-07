@@ -11,6 +11,7 @@ defines the config "run.py" and "plot.py" share. Example:
 
 import argparse
 import copy
+import re
 import shutil
 import subprocess
 import sys
@@ -52,8 +53,20 @@ _CONFIG_KEYS = {
     "figure",
 }
 
-FIGURES = ("grouped", "overview")
-"""Figure styles: grouped bars of everything, or the paper-width overview."""
+FIGURES = ("grouped", "overview", "threshold")
+"""Figure styles: grouped bars of everything, the paper-width overview, or the
+geometric-mean slowdown against the RowHammer threshold."""
+
+_THRESHOLD_NAME = re.compile(r"^(?P<base>[a-z_]+?)_trh(?P<trh>\d+)$")
+"""A defense run at a chosen RowHammer threshold, e.g. "dream_trh250"."""
+
+
+def split_threshold(defense: str) -> Tuple[str, Optional[int]]:
+    """Returns ("dream", 250) for "dream_trh250" and (name, None) otherwise."""
+    match = _THRESHOLD_NAME.match(defense)
+    if match is None:
+        return defense, None
+    return match["base"], int(match["trh"])
 
 
 @dataclass(frozen=True)
@@ -95,7 +108,13 @@ class SlowdownConfig:
 
 def check_defense(defense: str) -> None:
     """Raises "ValueError" unless "defense" names a configuration."""
-    if defense not in (BASELINE, ALLBANK_BASELINE) and defense not in DEFENSES:
+    base, trh = split_threshold(defense)
+    if trh is not None and base != "dream":
+        raise ValueError(
+            f"'{defense}': only DREAM-C takes a RowHammer threshold (T_TH = "
+            "T_RH / 2)"
+        )
+    if base not in (BASELINE, ALLBANK_BASELINE) and base not in DEFENSES:
         raise ValueError(
             f"Unknown defense '{defense}'; choose '{BASELINE}', "
             f"'{ALLBANK_BASELINE}' or one of {sorted(DEFENSES)}"
@@ -109,6 +128,12 @@ def config_path(defense: str, out_dir: Path) -> Path:
     tracked file changes.
     """
     check_defense(defense)
+    base, trh = split_threshold(defense)
+    if trh is not None:
+        # The paper's convention: the tracker threshold is half of T_RH.
+        return sim.effective_config(
+            DEFENSES[base], out_dir, {"threshold": max(1, trh // 2)}
+        )
     if defense == BASELINE:
         return paths.RAMULATOR_CONFIG_DIR / BASELINE_CONFIG
     if defense != ALLBANK_BASELINE:

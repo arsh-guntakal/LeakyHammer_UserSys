@@ -49,7 +49,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         records = list(
             pool.map(
                 lambda t: run_trial(
-                    t[0], t[1], config.max_insts, batch, args.force
+                    t[0],
+                    t[1],
+                    config.max_insts,
+                    batch,
+                    args.force,
+                    args.timeout,
                 ),
                 trials,
             )

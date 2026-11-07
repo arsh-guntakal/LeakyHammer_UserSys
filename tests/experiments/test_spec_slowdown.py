@@ -333,3 +333,16 @@ def test_a_staged_benchmark_runs_under_the_baseline_and_a_defense(
     assert defended["status"] == "ok", defended["error"]
     assert base["insts"] == defended["insts"]
     shutil.rmtree(root, ignore_errors=True)
+
+
+@pytest.mark.unit
+def test_threshold_defense_sets_half_of_trh(tmp_path: Path) -> None:
+    """A "dream_trh<N>" configuration runs DREAM-C with T_TH = N / 2."""
+    assert slow.split_threshold("dream_trh250") == ("dream", 250)
+    assert slow.split_threshold("dream") == ("dream", None)
+    path = slow.config_path("dream_trh250", tmp_path)
+    text = yaml.safe_load(path.read_text(encoding="utf-8"))
+    plugin = text["MemorySystem"]["BHDRAMController"]["plugins"][0]
+    assert plugin["ControllerPlugin"]["threshold"] == 125
+    with pytest.raises(ValueError):
+        slow.check_defense("prac_trh250")
