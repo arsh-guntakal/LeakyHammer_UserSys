@@ -7,7 +7,10 @@
 figure: threshold
 max_insts: 2000000
 reference: baseline_allbank
-defenses: [baseline_allbank, dream_trh16, dream_trh32, dream_trh64, dream_trh128, dream_trh256]
+defenses: [baseline_allbank, dream_trh128, dream_trh256]
+# Placeholders drawn at 1.0x, not run: at these thresholds a 2M-instruction run
+# would almost surely give 1.0. Replace with measurements from longer runs.
+planned: [dream_trh512, dream_trh1024, dream_trh2048, dream_trh4096]
 benchmarks:
   - name: perlbench_r
   - name: gcc_r

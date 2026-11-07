@@ -222,17 +222,22 @@ def plot_threshold(
     infinity should approach.
     """
     lines: Dict[str, List[Any]] = {}
+    dummies: Dict[str, List[Any]] = {}
     for defense in config.defenses:
         base, trh = split_threshold(defense)
         if trh is not None:
             lines.setdefault(base, []).append((trh, table[MEAN][defense]))
-    fig, ax = plt.subplots(figsize=(3.4, 2.4))
+    for defense in config.planned:
+        base, trh = split_threshold(defense)
+        if trh is not None:
+            dummies.setdefault(base, []).append((trh, 1.0))
+    fig, ax = plt.subplots(figsize=(3.4, 1.6))
     ax.axhline(
         1.0, color="black", linewidth=0.8, linestyle="--", label="Baseline"
     )
     for base, points in lines.items():
         points.sort()
-        ax.plot(
+        (line,) = ax.plot(
             [p[0] for p in points],
             [p[1] for p in points],
             marker="o",
@@ -240,7 +245,21 @@ def plot_threshold(
             linewidth=1,
             label=LABELS.get(base, base),
         )
-    thresholds = sorted({p[0] for pts in lines.values() for p in pts})
+        # Placeholders continue the line, hollow and dashed: not measured.
+        extra = sorted(dummies.get(base, []))
+        if extra:
+            ax.plot(
+                [points[-1][0]] + [p[0] for p in extra],
+                [points[-1][1]] + [p[1] for p in extra],
+                marker="o",
+                markersize=3,
+                markerfacecolor="white",
+                linewidth=1,
+                linestyle=":",
+                color=line.get_color(),
+            )
+    shown = list(lines.values()) + list(dummies.values())
+    thresholds = sorted({p[0] for pts in shown for p in pts})
     ax.set_xscale("log", basex=2)
     ax.set_xticks(thresholds)
     ax.set_xticklabels([str(t) for t in thresholds], fontsize=6)
@@ -248,7 +267,14 @@ def plot_threshold(
     ax.tick_params(axis="y", labelsize=6)
     ax.set_xlabel("RowHammer threshold $T_{RH}$", fontsize=7)
     ax.set_ylabel("Geomean slowdown", fontsize=7)
-    ax.legend(fontsize=6, frameon=False)
+    ax.plot([], [], "o:", color="0.4", markerfacecolor="white", markersize=3)
+    handles, labels = ax.get_legend_handles_labels()
+    ax.legend(
+        [*handles, ax.lines[-1]],
+        [*labels, "not measured yet (dummy 1.0)"],
+        fontsize=6,
+        frameon=False,
+    )
     fig.tight_layout(pad=0.3)
     fig.savefig(out_path)
     plt.close(fig)
