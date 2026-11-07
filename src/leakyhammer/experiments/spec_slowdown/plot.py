@@ -210,61 +210,28 @@ def plot_overview(
     plt.close(fig)
 
 
-DRFMAB_SECONDS = 280e-9
-"""Time a DREAM-C mitigation blocks its rank (DDR5-VRR: 2 x BRC x 70 ns)."""
-
-
-def blocked_percent(
-    config: SlowdownConfig,
-    records: Dict[str, Dict[str, Any]],
-    benchmarks: Sequence[str],
-) -> Dict[str, float]:
-    """Returns, per configuration, the percent of run time DRAM is blocked.
-
-    A mitigation stalls the rank for "DRFMAB_SECONDS"; the percentage is that
-    time over the run's simulated time, averaged over "benchmarks". It is the
-    cost a technique charges the memory system before the program's ability
-    to hide it, so techniques with different mitigations compare on it.
-    """
-    blocked: Dict[str, float] = {}
-    for defense in config.defenses:
-        if split_threshold(defense)[1] is None:
-            continue
-        shares = []
-        for b in benchmarks:
-            record = records[trial_name(b, defense)]
-            stall = record["mitigations"] * DRFMAB_SECONDS
-            shares.append(100 * stall / record["sim_seconds"])
-        blocked[defense] = sum(shares) / len(shares)
-    return blocked
-
-
 def plot_threshold(
     table: Dict[str, Dict[str, float]],
     config: SlowdownConfig,
-    blocked: Dict[str, float],
     out_path: str,
 ) -> None:
-    """Draws two panels against T_RH, one line per technique.
+    """Draws the geometric-mean slowdown of each technique against T_RH.
 
-    (a) is the geometric-mean slowdown, with a dashed line for the baseline
-    (1.0x) that a threshold approaching infinity should approach. (b) is the
-    percent of run time DRAM is blocked by mitigations, averaged over the
-    benchmarks.
+    One line per technique whose configurations carry a threshold, and a
+    dashed line for the baseline (1.0x), which a threshold approaching
+    infinity should approach.
     """
     lines: Dict[str, List[Any]] = {}
-    counts: Dict[str, List[Any]] = {}
     dummies: Dict[str, List[Any]] = {}
     for defense in config.defenses:
         base, trh = split_threshold(defense)
         if trh is not None:
             lines.setdefault(base, []).append((trh, table[MEAN][defense]))
-            counts.setdefault(base, []).append((trh, blocked[defense]))
     for defense in config.planned:
         base, trh = split_threshold(defense)
         if trh is not None:
             dummies.setdefault(base, []).append((trh, 1.0))
-    fig, (ax, bx) = plt.subplots(2, 1, figsize=(3.4, 3.0), sharex=True)
+    fig, ax = plt.subplots(figsize=(3.4, 1.6))
     ax.axhline(
         1.0, color="black", linewidth=0.8, linestyle="--", label="Baseline"
     )
@@ -291,26 +258,15 @@ def plot_threshold(
                 linestyle=":",
                 color=line.get_color(),
             )
-        bx.plot(
-            *zip(*sorted(counts[base])),
-            marker="o",
-            markersize=3,
-            linewidth=1,
-            color=line.get_color(),
-        )
     shown = list(lines.values()) + list(dummies.values())
     thresholds = sorted({p[0] for pts in shown for p in pts})
-    bx.set_xscale("log", basex=2)
-    bx.set_xticks(thresholds)
-    bx.set_xticklabels([str(t) for t in thresholds], fontsize=6)
-    bx.minorticks_off()
-    for panel in (ax, bx):
-        panel.tick_params(axis="y", labelsize=6)
-    bx.set_xlabel("RowHammer threshold $T_{RH}$", fontsize=7)
+    ax.set_xscale("log", basex=2)
+    ax.set_xticks(thresholds)
+    ax.set_xticklabels([str(t) for t in thresholds], fontsize=6)
+    ax.minorticks_off()
+    ax.tick_params(axis="y", labelsize=6)
+    ax.set_xlabel("RowHammer threshold $T_{RH}$", fontsize=7)
     ax.set_ylabel("Geomean slowdown", fontsize=7)
-    bx.set_ylabel("DRAM blocked (% of time)", fontsize=7)
-    ax.set_title("(a)", fontsize=7, loc="left", pad=2)
-    bx.set_title("(b)", fontsize=7, loc="left", pad=2)
     handles, labels = ax.get_legend_handles_labels()
     if dummies:
         ax.plot(
@@ -372,10 +328,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     table_name = TABLE_FILE.format(config=config.name)
     for name in names:
         if config.figure == "threshold":
-            blocked = blocked_percent(
-                config, records, [g for g in table if g != MEAN]
-            )
-            plot_threshold(table, config, blocked, str(batch / name))
+            plot_threshold(table, config, str(batch / name))
         elif config.figure == "overview":
             plot_overview(table, config, str(batch / name))
         else:

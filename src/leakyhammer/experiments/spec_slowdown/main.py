@@ -131,13 +131,9 @@ def config_path(defense: str, out_dir: Path) -> Path:
     check_defense(defense)
     base, trh = split_threshold(defense)
     if trh is not None:
-        # The paper's convention: the tracker threshold is half of T_RH. The
-        # plugin's debug log has one line per mitigation, which run_trial
-        # counts.
+        # The paper's convention: the tracker threshold is half of T_RH.
         return sim.effective_config(
-            DEFENSES[base],
-            out_dir,
-            {"threshold": max(1, trh // 2), "debug": True},
+            DEFENSES[base], out_dir, {"threshold": max(1, trh // 2)}
         )
     if defense == BASELINE:
         return paths.RAMULATOR_CONFIG_DIR / BASELINE_CONFIG
@@ -185,16 +181,6 @@ def load_config(config: Union[str, Path]) -> SlowdownConfig:
 def trial_name(benchmark: str, defense: str) -> str:
     """Returns a trial's directory name."""
     return f"{benchmark}_{defense}"
-
-
-MITIGATION_MARK = "T_TH hit"
-"""Text of the line DREAM-C's debug log prints for each mitigation."""
-
-
-def count_mitigations(log_path: Path) -> int:
-    """Returns how many mitigations (DRFMab bursts) a simulation log shows."""
-    with open(log_path, encoding="utf-8", errors="replace") as log:
-        return sum(1 for line in log if MITIGATION_MARK in line)
 
 
 def work_dir(batch: Path, benchmark: str, defense: str) -> Path:
@@ -264,7 +250,6 @@ def run_trial(
         },
         "sim_seconds": None,
         "insts": None,
-        "mitigations": None,
         "provenance": results.provenance(
             simulation.config_path,
             simulation.programs,
@@ -293,8 +278,6 @@ def run_trial(
             sim_seconds=stats["simSeconds"],
             insts=int(stats["simInsts"]),
         )
-        if split_threshold(defense)[1] is not None:
-            record["mitigations"] = count_mitigations(simulation.log_path)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     results.save_record(out_dir, record)
