@@ -11,6 +11,7 @@ defines the config "run.py" and "plot.py" share. Example:
 
 import argparse
 import copy
+import hashlib
 import re
 import shutil
 import subprocess
@@ -182,6 +183,19 @@ def trial_name(benchmark: str, defense: str) -> str:
     return f"{benchmark}_{defense}"
 
 
+def work_dir(batch: Path, benchmark: str, defense: str) -> Path:
+    """Returns the private directory a trial's program runs in.
+
+    A private copy keeps concurrent trials from sharing files the program
+    writes. Its path is copied onto the simulated stack, and the length of that
+    path changes simulated time by up to 0.5%, so every configuration of a
+    benchmark must get a path of the same length: the defense is named by a
+    fixed-width hash, never by its own name.
+    """
+    tag = hashlib.sha1(defense.encode()).hexdigest()[:8]
+    return batch / "work" / f"{benchmark}_{tag}"
+
+
 def run_trial(
     benchmark: Benchmark,
     defense: str,
@@ -207,8 +221,7 @@ def run_trial(
         return existing
 
     staged = paths.SPEC_BIN_DIR / benchmark.name
-    # A private copy, so concurrent trials never share files the program writes.
-    work = out_dir / "work"
+    work = work_dir(batch, benchmark.name, defense)
     if work.exists():
         shutil.rmtree(work)
     shutil.copytree(staged, work)

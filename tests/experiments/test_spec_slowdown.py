@@ -346,3 +346,19 @@ def test_threshold_defense_sets_half_of_trh(tmp_path: Path) -> None:
     assert plugin["ControllerPlugin"]["threshold"] == 125
     with pytest.raises(ValueError):
         slow.check_defense("prac_trh250")
+
+
+@pytest.mark.regression
+def test_work_dir_path_length_is_the_same_for_every_defense(
+    tmp_path: Path,
+) -> None:
+    """A benchmark's trials run in equal-length paths whatever the defense.
+
+    The path is copied onto the simulated stack and its length changed
+    simulated time by up to 0.5%, which showed up as DREAM-C "faster" than the
+    baseline when the directory was named after the defense.
+    """
+    names = ["baseline_allbank", "dream", "dream_trh4096", "prac"]
+    dirs = {slow.work_dir(tmp_path, "omnetpp_r", d) for d in names}
+    assert len(dirs) == len(names)
+    assert len({len(str(d)) for d in dirs}) == 1
