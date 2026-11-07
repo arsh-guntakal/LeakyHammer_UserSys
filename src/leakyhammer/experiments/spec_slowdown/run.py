@@ -9,7 +9,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, Sequence
 
-from leakyhammer import results
+from leakyhammer import paths, results
 from leakyhammer.experiments.spec_slowdown.main import (
     EXPERIMENT,
     load_config,
@@ -34,7 +34,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     config = load_config(args.config)
     batch = results.batch_dir(EXPERIMENT, args.batch or config.name)
-    trials = [(b, d) for b in config.benchmarks for d in config.defenses]
+    # A drawn-only benchmark has nothing staged; that is not a failed trial.
+    staged = [
+        b for b in config.benchmarks if (paths.SPEC_BIN_DIR / b.name).is_dir()
+    ]
+    for b in config.benchmarks:
+        if b not in staged:
+            print(f"{b.name}: skipped, not staged (tools/stage-spec)")
+    trials = [(b, d) for b in staged for d in config.defenses]
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         records = list(
             pool.map(

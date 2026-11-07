@@ -42,7 +42,17 @@ The baseline refreshes with a delayed scheme and DREAM-C and RRS with an
 all-bank one, which changes run time by itself. This control, DREAM-C's config
 with its plugin removed, separates that from the mitigation."""
 
-_CONFIG_KEYS = {"max_insts", "defenses", "benchmarks"}
+_CONFIG_KEYS = {
+    "max_insts",
+    "defenses",
+    "benchmarks",
+    "reference",
+    "planned",
+    "figure",
+}
+
+FIGURES = ("grouped", "overview")
+"""Figure styles: grouped bars of everything, or the paper-width overview."""
 
 
 @dataclass(frozen=True)
@@ -50,11 +60,12 @@ class Benchmark:
     """A staged program and how to start it.
 
     - name (str): its directory in "build/spec-binaries/" and its program name.
-    - args (str): its command line after the program name.
+    - args (str): its command line after the program name; empty for a
+      benchmark that is only drawn (not staged or run).
     """
 
     name: str
-    args: str
+    args: str = ""
 
 
 @dataclass(frozen=True)
@@ -63,14 +74,22 @@ class SlowdownConfig:
 
     - name (str): batch name (the config file's stem).
     - max_insts (int): committed instructions after which a run stops.
-    - defenses (tuple[str, ...]): "baseline" and defense names, in bar order.
+    - defenses (tuple[str, ...]): configurations to run, in bar order; it
+      includes the reference every slowdown is divided by.
     - benchmarks (tuple[Benchmark, ...]): programs to run.
+    - reference (str): the configuration that is 1.0x.
+    - planned (tuple[str, ...]): series drawn as placeholders because they are
+      not measured yet; they are never run.
+    - figure (str): one of "FIGURES".
     """
 
     name: str
     max_insts: int
     defenses: Tuple[str, ...]
     benchmarks: Tuple[Benchmark, ...]
+    reference: str = BASELINE
+    planned: Tuple[str, ...] = ()
+    figure: str = "grouped"
 
 
 def check_defense(defense: str) -> None:
@@ -108,16 +127,28 @@ def load_config(config: Union[str, Path]) -> SlowdownConfig:
     """Loads a slowdown config by name (from "configs/") or by file path."""
     name, raw = load_yaml_config(config, CONFIG_DIR, _CONFIG_KEYS)
     defenses = tuple(str(d) for d in raw.get("defenses", []))
-    if BASELINE not in defenses:
-        raise ValueError(f"{name}: 'defenses' must include '{BASELINE}'")
+    reference = str(raw.get("reference", BASELINE))
+    if reference not in defenses:
+        raise ValueError(f"{name}: 'defenses' must include '{reference}'")
+    figure = str(raw.get("figure", "grouped"))
+    if figure not in FIGURES:
+        raise ValueError(f"{name}: figure '{figure}' is not in {FIGURES}")
     for defense in defenses:
         check_defense(defense)
     if not raw.get("benchmarks"):
         raise ValueError(f"{name}: 'benchmarks' must list at least one entry")
     benchmarks = tuple(
-        Benchmark(b["name"], str(b["args"])) for b in raw["benchmarks"]
+        Benchmark(b["name"], str(b.get("args", ""))) for b in raw["benchmarks"]
     )
-    return SlowdownConfig(name, int(raw["max_insts"]), defenses, benchmarks)
+    return SlowdownConfig(
+        name,
+        int(raw["max_insts"]),
+        defenses,
+        benchmarks,
+        reference,
+        tuple(str(d) for d in raw.get("planned", [])),
+        figure,
+    )
 
 
 def trial_name(benchmark: str, defense: str) -> str:

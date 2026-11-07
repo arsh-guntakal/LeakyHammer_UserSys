@@ -14,6 +14,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence
 
 import matplotlib
+import matplotlib.patches
 
 # Headless-safe; must be selected before pyplot is first imported.
 matplotlib.use("Agg")
@@ -22,24 +23,39 @@ import matplotlib.pyplot as plt
 
 from leakyhammer import results
 from leakyhammer.experiments.spec_slowdown.main import (
-    BASELINE,
     EXPERIMENT,
     SlowdownConfig,
     load_config,
     trial_name,
 )
 
-FIGURE_FILE = "figure.pdf"
-"""Name of the figure written in the batch directory."""
+FIGURE_FILE = "figure_{config}.pdf"
+"""Name of the figure written in the batch directory, per config, so two
+configs that share a batch do not overwrite each other."""
 
-PNG_FILE = "figure.png"
+PNG_FILE = "figure_{config}.png"
 """The same figure as an image, for slides."""
 
-TABLE_FILE = "slowdown.csv"
+TABLE_FILE = "slowdown_{config}.csv"
 """Name of the table written in the batch directory."""
 
 MEAN = "geomean"
 """Name of the group summarizing every benchmark."""
+
+LABELS = {
+    "baseline": "Baseline",
+    "baseline_allbank": "Baseline",
+    "prac": "PRAC",
+    "rfm": "RFM",
+    "dream": "DREAM-C",
+    "dream_r": "DREAM-R",
+    "rrs": "RRS",
+    "tprac": "TPRAC",
+}
+"""Legend names; a configuration not listed is shown as it is written."""
+
+DOUBLE_COLUMN_INCHES = 7.16
+"""Width of a double-column figure in a two-column paper."""
 
 
 def slowdowns(
@@ -60,7 +76,7 @@ def slowdowns(
             continue
         seconds = {d: r["sim_seconds"] for d, r in zip(config.defenses, found)}
         table[benchmark.name] = {
-            d: seconds[d] / seconds[BASELINE] for d in config.defenses
+            d: seconds[d] / seconds[config.reference] for d in config.defenses
         }
     if table:
         table[MEAN] = {
@@ -117,6 +133,78 @@ def plot_slowdown(
     plt.close(fig)
 
 
+def plot_overview(
+    table: Dict[str, Dict[str, float]],
+    config: SlowdownConfig,
+    out_path: str,
+) -> None:
+    """Draws every benchmark at double-column width, placeholders included.
+
+    A bar is solid only where it was measured. The reference of a measured
+    benchmark is 1.0, and every unmeasured bar (a defense not run yet, or a
+    benchmark with no runs) is a hatched placeholder at 1.0 that says nothing
+    about its value.
+    """
+    series = [config.reference]
+    series += [d for d in config.defenses if d != config.reference]
+    series += [d for d in config.planned if d not in series]
+    groups = [b.name for b in config.benchmarks]
+    width = 0.8 / len(series)
+    fig, ax = plt.subplots(figsize=(DOUBLE_COLUMN_INCHES, 2.6))
+    colors = plt.get_cmap("tab10")
+    for i, name in enumerate(series):
+        offset = (i - (len(series) - 1) / 2) * width
+        for g, group in enumerate(groups):
+            measured = group in table and name in table[group]
+            ax.bar(
+                g + offset,
+                table[group][name] if measured else 1.0,
+                width,
+                color=colors(i) if measured else "white",
+                edgecolor="black" if measured else "0.6",
+                linewidth=0.3,
+                hatch=None if measured else "////",
+            )
+    handles = [
+        matplotlib.patches.Patch(
+            facecolor=colors(i), edgecolor="black", linewidth=0.3
+        )
+        for i in range(len(series))
+    ]
+    handles.append(
+        matplotlib.patches.Patch(
+            facecolor="white", edgecolor="0.6", hatch="////", linewidth=0.3
+        )
+    )
+    labels = [LABELS.get(n, n) for n in series] + ["not measured yet"]
+    ax.legend(
+        handles,
+        labels,
+        ncol=len(labels),
+        fontsize=6,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.0),
+        frameon=False,
+    )
+    # The axis is truncated: a bar is the slowdown above the bottom edge, so
+    # the reference and the placeholders (both 1.0x) are short stubs.
+    measured_max = max(
+        (v for row in table.values() for v in row.values()), default=1.0
+    )
+    ax.set_ylim(0.9, max(1.15, measured_max * 1.03))
+    ax.axhline(1.0, color="black", linewidth=0.5, linestyle="--")
+    ax.set_xlim(-0.6, len(groups) - 0.4)
+    ax.set_xticks(range(len(groups)))
+    ax.set_xticklabels(
+        [g.rsplit("_", 1)[0] for g in groups], rotation=90, fontsize=6
+    )
+    ax.tick_params(axis="y", labelsize=6)
+    ax.set_ylabel("Slowdown (simulated time)", fontsize=7)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(out_path)
+    plt.close(fig)
+
+
 def write_table(table: Dict[str, Dict[str, float]], path: str) -> None:
     """Writes the slowdowns as a CSV with one row per group."""
     defenses = list(next(iter(table.values())))
@@ -150,7 +238,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         b.name for b in config.benchmarks if b.name not in table
     ]
     for name in skipped:
-        print(f"{name}: left out, a trial failed or is missing")
+        note = "placeholder" if config.figure == "overview" else "left out"
+        print(f"{name}: {note}, a trial failed or is missing")
     if not table:
         print("nothing to plot", file=sys.stderr)
         return 1
@@ -160,13 +249,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             f"{group:>14}"
             + "".join(f"{row[d]:>18.4f}" for d in config.defenses)
         )
-    for name in (FIGURE_FILE, PNG_FILE):
-        plot_slowdown(
-            table, config.defenses, str(batch / name), config.max_insts
-        )
-    write_table(table, str(batch / TABLE_FILE))
-    print(f"wrote {batch / FIGURE_FILE}, {batch / PNG_FILE} and {TABLE_FILE}")
-    return 1 if skipped else 0
+    names = [f.format(config=config.name) for f in (FIGURE_FILE, PNG_FILE)]
+    table_name = TABLE_FILE.format(config=config.name)
+    for name in names:
+        if config.figure == "overview":
+            plot_overview(table, config, str(batch / name))
+        else:
+            plot_slowdown(
+                table, config.defenses, str(batch / name), config.max_insts
+            )
+    write_table(table, str(batch / table_name))
+    print(f"wrote {batch / names[0]}, {names[1]} and {table_name}")
+    # The overview is meant to have placeholders; the other figure is not.
+    return 1 if skipped and config.figure != "overview" else 0
 
 
 if __name__ == "__main__":

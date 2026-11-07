@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
+import matplotlib.image
 import pytest
 import yaml
 
@@ -184,6 +185,100 @@ def test_figure_and_table_are_written(tmp_path: Path) -> None:
     assert (tmp_path / "t.csv").read_text().splitlines()[
         0
     ] == "benchmark,baseline,prac"
+
+
+@pytest.mark.unit
+def test_slowdown_is_relative_to_the_configured_reference() -> None:
+    """With a reference other than the baseline, the reference is 1.0."""
+    config = slow.SlowdownConfig(
+        "t", 1, ("baseline", "dream"), (_BENCH,), reference="dream"
+    )
+    table = slowplot.slowdowns(
+        config, _records({"baseline": 3.0, "dream": 2.0})
+    )
+    assert table["mcf_r"] == {"baseline": 1.5, "dream": 1.0}
+
+
+@pytest.mark.unit
+def test_reference_must_be_one_of_the_defenses(tmp_path: Path) -> None:
+    """A reference that is not run could not be divided by."""
+    path = tmp_path / "c.yaml"
+    path.write_text(
+        "max_insts: 1\ndefenses: [baseline]\nreference: dream\n"
+        "benchmarks: [{name: a}]\n"
+    )
+    with pytest.raises(ValueError, match="must include 'dream'"):
+        slow.load_config(path)
+
+
+@pytest.mark.unit
+def test_paper_config_lists_every_rate_program_and_the_planned_defenses() -> (
+    None
+):
+    """The paper figure has all 23 SPECrate programs and four placeholders."""
+    config = slow.load_config("paper")
+    assert len(config.benchmarks) == 23 and config.figure == "overview"
+    assert config.defenses == ("baseline_allbank", "dream")
+    assert config.planned == ("prac", "dream_r", "rrs", "tprac")
+
+
+@pytest.mark.unit
+def test_overview_is_double_column_width_with_placeholders(
+    tmp_path: Path,
+) -> None:
+    """The overview is 7.16 inches wide and draws unmeasured bars too."""
+    config = slow.load_config("paper")
+    table = {"mcf_r": {"baseline_allbank": 1.0, "dream": 1.02}}
+    out = tmp_path / "f.png"
+    slowplot.plot_overview(table, config, str(out))
+    assert out.stat().st_size > 1000
+    assert slowplot.DOUBLE_COLUMN_INCHES == 7.16
+    width, _ = matplotlib.image.imread(str(out)).shape[1::-1]
+    assert width == pytest.approx(7.16 * 100, abs=2)
+
+
+@pytest.mark.unit
+def test_configs_sharing_a_batch_write_different_files(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Plotting two configs into one batch does not overwrite a figure."""
+    monkeypatch.chdir(tmp_path)
+    batch = results.batch_dir("spec_slowdown", "shared")
+    for name in ("a", "b"):
+        path = tmp_path / f"{name}.yaml"
+        path.write_text(
+            "max_insts: 1\ndefenses: [baseline]\nbenchmarks: [{name: mcf_r}]\n"
+        )
+        results.save_record(
+            batch / "mcf_r_baseline", {"status": "ok", "sim_seconds": 1.0}
+        )
+        slowplot.main(["--config", str(path), "--batch", "shared"])
+    assert (batch / "figure_a.png").is_file() and (
+        batch / "figure_b.png"
+    ).is_file()
+
+
+@pytest.mark.unit
+def test_run_skips_benchmarks_that_are_not_staged(
+    results_root: Path,
+    staged: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture,
+    sim_stats: Callable[..., str],
+) -> None:
+    """A drawn-only benchmark is skipped, not recorded as a failed trial."""
+    monkeypatch.setattr(sim.Simulation, "run", _fake_run(sim_stats(0.002, 10)))
+    path = tmp_path / "c.yaml"
+    path.write_text(
+        "max_insts: 10\ndefenses: [baseline]\n"
+        "benchmarks: [{name: mcf_r, args: x}, {name: gcc_r}]\n"
+    )
+    assert slowrun.main(["--config", str(path), "--batch", "s"]) == 0
+    assert "gcc_r: skipped, not staged" in capsys.readouterr().out
+    assert not (
+        results.batch_dir("spec_slowdown", "s") / "gcc_r_baseline"
+    ).exists()
 
 
 @pytest.mark.unit

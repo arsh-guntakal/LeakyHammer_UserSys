@@ -33,11 +33,30 @@ configurations = 30 runs, about 9 minutes in parallel (each run peaks near
 about 19K simulated instructions per host second), so the instruction cap is
 sized for it.
 
+## The paper figure
+
+`configs/paper.yaml` draws a double-column-width (7.16 in) overview with one
+group of bars per SPECrate 2017 program (all 23). Only the baseline and DREAM-C
+are measured, and only for programs staged so far; every other bar (PRAC,
+DREAM-R, RRS, TPRAC, and any unstaged program) is a hatched placeholder at 1.0x
+that says nothing about its value. Add a program by staging it and giving it
+`args`; add a defense by moving it from `planned` to `defenses`.
+
+```bash
+python -m leakyhammer.experiments.spec_slowdown.run --config paper --batch default
+python -m leakyhammer.experiments.spec_slowdown.plot --config paper --batch default
+```
+
+Its "baseline" is DREAM-C's memory system with the plugin removed
+(`baseline_allbank`), so the ratio is the mitigation's own cost; the value axis
+is truncated at 0.9x. `run` reuses finished trials of the `default` batch and
+skips programs that are not staged.
+
 ## Output
 
 `results/spec_slowdown/<batch>/<benchmark>_<config>/` holds `sim.log`, gem5's
-`m5out/` and `result.json`. `plot` prints the table and writes `figure.pdf`
-and `slowdown.csv` in the batch directory.
+`m5out/` and `result.json`. `plot` prints the table and writes `figure_<config>.pdf`, `figure_<config>.png`
+and `slowdown_<config>.csv` in the batch directory.
 
 ## Read the numbers with these limits in mind
 
