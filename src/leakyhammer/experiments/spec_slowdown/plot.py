@@ -143,14 +143,16 @@ def plot_overview(
     A bar is solid only where it was measured. The reference of a measured
     benchmark is 1.0, and every unmeasured bar (a defense not run yet, or a
     benchmark with no runs) is a hatched placeholder at 1.0 that says nothing
-    about its value.
+    about its value. The last group is the geometric mean over the measured
+    benchmarks, per technique.
     """
     series = [config.reference]
     series += [d for d in config.defenses if d != config.reference]
     series += [d for d in config.planned if d not in series]
-    groups = [b.name for b in config.benchmarks]
+    groups = [b.name for b in config.benchmarks] + [MEAN]
     width = 0.8 / len(series)
     fig, ax = plt.subplots(figsize=(DOUBLE_COLUMN_INCHES, 2.6))
+    ax.axvline(len(groups) - 1.5, color="0.5", linewidth=0.5)
     colors = plt.get_cmap("tab10")
     for i, name in enumerate(series):
         offset = (i - (len(series) - 1) / 2) * width
@@ -196,7 +198,9 @@ def plot_overview(
     ax.set_xlim(-0.6, len(groups) - 0.4)
     ax.set_xticks(range(len(groups)))
     ax.set_xticklabels(
-        [g.rsplit("_", 1)[0] for g in groups], rotation=90, fontsize=6
+        [g if g == MEAN else g.rsplit("_", 1)[0] for g in groups],
+        rotation=90,
+        fontsize=6,
     )
     ax.tick_params(axis="y", labelsize=6)
     ax.set_ylabel("Slowdown (simulated time)", fontsize=7)
