@@ -29,6 +29,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "-j", "--jobs", type=int, default=4, help="parallel runs"
     )
+    parser.add_argument(
+        "--timeout", type=float, default=None, help="host seconds per run"
+    )
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
 

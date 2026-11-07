@@ -1,13 +1,15 @@
 # Draft paper figure: every SPECrate 2017 program, one group each. Only the
-# baseline and DREAM-C are measured, and only for the programs staged so far;
-# every other bar is a hatched placeholder (PRAC, DREAM-R, RRS and TPRAC are
-# not measured yet; DREAM-R and TPRAC are not implemented).
+# baseline and DREAM-C are measured; every other bar (PRAC, DREAM-R, RRS and
+# TPRAC) is a hatched placeholder, as is any program that is not staged or did
+# not finish. DREAM-R and TPRAC are not implemented yet.
 # The baseline is DREAM-C's memory system with its plugin removed, so the ratio
-# is the cost of the mitigation alone. Reuse the default batch's runs:
-#   run --config paper --batch default      (runs only what is staged)
-#   plot --config paper --batch default
+# is the cost of the mitigation alone. Very preliminary: every program stops
+# after the same 2M committed instructions, mostly start-up work. Each program's
+# arguments come from SPEC's own run directory (tools/stage-spec).
+#   run --config paper --timeout 400 -j 48
+#   plot --config paper
 figure: overview
-max_insts: 10000000
+max_insts: 2000000
 reference: baseline_allbank
 defenses: [baseline_allbank, dream]
 planned: [prac, dream_r, rrs, tprac]
@@ -15,24 +17,23 @@ benchmarks:
   - name: perlbench_r
   - name: gcc_r
   - name: bwaves_r
-  - {name: mcf_r, args: "inp.in 0"}
+  - name: mcf_r
   - name: cactuBSSN_r
   - name: namd_r
   - name: parest_r
   - name: povray_r
-  - {name: lbm_r, args: "20 reference.dat 0 1 100_100_130_cf_a.of"}
+  - name: lbm_r
   - name: omnetpp_r
   - name: wrf_r
   - name: xalancbmk_r
   - name: x264_r
   - name: blender_r
   - name: cam4_r
-  - {name: deepsjeng_r, args: "test.txt"}
+  - name: deepsjeng_r
   - name: imagick_r
-  - {name: leela_r, args: "test.sgf"}
-  - {name: nab_r, args: "hkrdenq 1930344093 1000"}
+  - name: leela_r
+  - name: nab_r
   - name: exchange2_r
   - name: fotonik3d_r
   - name: roms_r
-  - name: "xz_r"
-    args: "cpu2006docs.tar.xz 4 055ce243071129412e9dd0b3b69a21654033a9b723d874b2015c774fac1553d9713be561ca86f74e4f16f22e664fc17a79f30caa5ad2c04fbc447549c2810fae 1548636 1555348 0"
+  - name: xz_r

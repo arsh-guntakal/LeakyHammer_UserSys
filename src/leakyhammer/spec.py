@@ -8,10 +8,11 @@ no libraries.
 """
 
 import os
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from leakyhammer import paths
 
@@ -42,6 +43,22 @@ default:
    CXX_VERSION_OPTION = -v
    FC_VERSION_OPTION  = -v
    EXTRA_PORTABILITY = -DSPEC_LP64
+
+500.perlbench_r:
+   PORTABILITY = -DSPEC_LINUX_X64
+
+521.wrf_r:
+   CPORTABILITY = -DSPEC_CASE_FLAG
+   FPORTABILITY = -fconvert=big-endian
+
+523.xalancbmk_r:
+   PORTABILITY = -DSPEC_LINUX
+
+527.cam4_r:
+   PORTABILITY = -DSPEC_CASE_FLAG
+
+526.blender_r:
+   PORTABILITY = -funsigned-char -DSPEC_LINUX -D_GNU_SOURCE
 
 default=base:
    OPTIMIZE = -static -O3 -fno-unsafe-math-optimizations \
@@ -106,6 +123,34 @@ def short_name(benchmark: str) -> str:
     return benchmark.split(".", 1)[1]
 
 
+ARGS_FILE = "args.txt"
+"""File in a staged directory holding the program's command-line arguments."""
+
+STDIN_FILE = "stdin.txt"
+"""File in a staged directory naming the file the program reads as stdin."""
+
+
+def first_command(run_dir: Path) -> Tuple[str, str, str]:
+    """Returns the program file, arguments and stdin file of the first run.
+
+    SPEC lists the commands of a workload in "speccmds.cmd"; each run line is
+    "[-i <stdin>] -o <stdout> -e <stderr> <program> <arguments>". The stdin file
+    is empty when the program reads none.
+    """
+    for line in (run_dir / "speccmds.cmd").read_text().splitlines():
+        if not line.startswith(("-o ", "-i ")):
+            continue
+        tokens = shlex.split(line)
+        index, stdin = 0, ""
+        while tokens[index] in ("-o", "-e", "-i"):
+            if tokens[index] == "-i":
+                stdin = tokens[index + 1]
+            index += 2
+        arguments = shlex.join(tokens[index + 1 :])
+        return Path(tokens[index]).name, arguments, stdin
+    raise ValueError(f"{run_dir}: no run commands in speccmds.cmd")
+
+
 def stage(root: Path, benchmark: str, jobs: int = 8) -> Path:
     """Builds a benchmark and copies it with its test inputs; returns the dir.
 
@@ -122,6 +167,7 @@ def stage(root: Path, benchmark: str, jobs: int = 8) -> Path:
     name = short_name(benchmark)
     runs = root / "benchspec" / "CPU" / benchmark / "run"
     (run_dir,) = sorted(runs.glob(f"run_base_test_{LABEL}.*"))[-1:]
+    program, arguments, stdin = first_command(run_dir)
     out = paths.SPEC_BIN_DIR / name
     if out.exists():
         shutil.rmtree(out)
@@ -129,11 +175,11 @@ def stage(root: Path, benchmark: str, jobs: int = 8) -> Path:
     for item in run_dir.iterdir():
         if item.name.endswith(_NOT_STAGED):
             continue
-        target = out / (
-            name if item.name.startswith(f"{name}_base.") else item.name
-        )
+        target = out / (name if item.name == program else item.name)
         if item.is_dir():
             shutil.copytree(item, target)
         else:
             shutil.copy2(item, target)
+    (out / ARGS_FILE).write_text(arguments + "\n", encoding="utf-8")
+    (out / STDIN_FILE).write_text(stdin + "\n", encoding="utf-8")
     return out

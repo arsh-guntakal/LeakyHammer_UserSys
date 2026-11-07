@@ -12,6 +12,7 @@ defines the config "run.py" and "plot.py" share. Example:
 import argparse
 import copy
 import shutil
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,7 +20,7 @@ from typing import Any, Dict, Optional, Sequence, Tuple, Union
 
 import yaml
 
-from leakyhammer import metrics, paths, results, sim
+from leakyhammer import metrics, paths, results, sim, spec
 from leakyhammer.config import load_yaml_config
 from leakyhammer.defenses import DEFENSES
 
@@ -162,8 +163,13 @@ def run_trial(
     max_insts: int,
     batch: Path,
     force: bool = False,
+    timeout: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Runs one trial and stores its record; returns the record.
+
+    A benchmark without "args" uses the arguments staged beside its program,
+    taken from SPEC's own run directory. "timeout" bounds the host seconds a
+    simulation may take; one that exceeds it is stored as failed.
 
     A run that crashed, left no statistics, or stopped before the instruction
     cap (the program failed, e.g. for a missing input) is stored as failed:
@@ -181,12 +187,16 @@ def run_trial(
     if work.exists():
         shutil.rmtree(work)
     shutil.copytree(staged, work)
+    args = benchmark.args or (staged / spec.ARGS_FILE).read_text().strip()
+    stdin_file = staged / spec.STDIN_FILE
+    stdin = stdin_file.read_text().strip() if stdin_file.is_file() else ""
     simulation = sim.program(
         config_path(defense, out_dir),
         work / benchmark.name,
-        benchmark.args,
+        args,
         out_dir,
         max_insts,
+        stdin,
     )
     record: Dict[str, Any] = {
         "schema": results.SCHEMA_VERSION,
@@ -196,7 +206,7 @@ def run_trial(
         "error": None,
         "params": {
             "benchmark": benchmark.name,
-            "args": benchmark.args,
+            "args": args,
             "defense": defense,
             "max_insts": max_insts,
         },
@@ -209,7 +219,7 @@ def run_trial(
         ),
     }
     try:
-        simulation.run()
+        simulation.run(timeout=timeout)
         stats = metrics.parse_sim_stats(out_dir / "m5out" / "stats.txt")
         if stats["simInsts"] < max_insts:
             raise ValueError(
@@ -217,7 +227,12 @@ def run_trial(
                 f"instructions (if the program could not read its inputs: gem5 "
                 f"redirects guest paths under /tmp); see {simulation.log_path}"
             )
-    except (RuntimeError, ValueError, KeyError) as exc:
+    except (
+        RuntimeError,
+        ValueError,
+        KeyError,
+        subprocess.TimeoutExpired,
+    ) as exc:
         record["error"] = f"{type(exc).__name__}: {exc}"
     else:
         record.update(

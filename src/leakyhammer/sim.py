@@ -289,6 +289,7 @@ def program(
     args: str,
     out_dir: Path,
     max_insts: int,
+    stdin: str = "",
 ) -> Simulation:
     """Returns a simulation running one ordinary program on one CPU.
 
@@ -296,7 +297,8 @@ def program(
     hold its input files, and the run stops after "max_insts" committed
     instructions, so every run of a benchmark does the same amount of work
     whatever the memory system is. "config_path" is any Ramulator2 config,
-    including one without a defense.
+    including one without a defense. "stdin" names a file beside the program
+    for it to read as standard input.
     """
     out_dir = Path(out_dir)
     command = _gem5_command(out_dir, 1, config_path, [binary], [args])
@@ -306,4 +308,6 @@ def program(
         for a in command
     ]
     command.append(f"--maxinsts={max_insts}")
+    if stdin:
+        command.append(f"--input={stdin}")
     return Simulation(command, out_dir, config_path, [binary], binary.parent)

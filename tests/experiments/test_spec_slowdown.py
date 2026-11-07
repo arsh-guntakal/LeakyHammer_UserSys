@@ -8,7 +8,7 @@ import matplotlib.image
 import pytest
 import yaml
 
-from leakyhammer import paths, results, sim
+from leakyhammer import paths, results, sim, spec
 from leakyhammer.experiments.spec_slowdown import main as slow
 from leakyhammer.experiments.spec_slowdown import plot as slowplot
 from leakyhammer.experiments.spec_slowdown import run as slowrun
@@ -111,6 +111,31 @@ def test_trial_records_time_and_runs_in_a_private_copy(
     assert record["status"] == "ok" and record["sim_seconds"] == 0.002
     assert not (batch / "mcf_r_dream" / "work").exists()
     assert (staged / "mcf_r" / "inp.in").is_file()
+
+
+@pytest.mark.unit
+def test_staged_arguments_and_stdin_are_used_when_a_benchmark_has_none(
+    results_root: Path,
+    staged: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sim_stats: Callable[..., str],
+) -> None:
+    """A benchmark without args runs with the staged arguments and stdin."""
+    (staged / "mcf_r" / spec.ARGS_FILE).write_text("inp.in 0\n")
+    (staged / "mcf_r" / spec.STDIN_FILE).write_text("in.txt\n")
+    commands = []
+
+    def run(self: sim.Simulation, timeout: Optional[float] = None) -> Path:
+        commands.append(self.command)
+        return _fake_run(sim_stats(0.002, 1000))(self, timeout)
+
+    monkeypatch.setattr(sim.Simulation, "run", run)
+    batch = results.batch_dir("spec_slowdown", "t")
+    record = slow.run_trial(slow.Benchmark("mcf_r"), "baseline", 1000, batch)
+    assert record["params"]["args"] == "inp.in 0"
+    assert (
+        "--options=inp.in 0" in commands[0] and "--input=in.txt" in commands[0]
+    )
 
 
 @pytest.mark.unit
