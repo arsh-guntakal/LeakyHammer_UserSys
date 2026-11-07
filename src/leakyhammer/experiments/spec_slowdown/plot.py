@@ -267,14 +267,14 @@ def plot_threshold(
     ax.tick_params(axis="y", labelsize=6)
     ax.set_xlabel("RowHammer threshold $T_{RH}$", fontsize=7)
     ax.set_ylabel("Geomean slowdown", fontsize=7)
-    ax.plot([], [], "o:", color="0.4", markerfacecolor="white", markersize=3)
     handles, labels = ax.get_legend_handles_labels()
-    ax.legend(
-        [*handles, ax.lines[-1]],
-        [*labels, "not measured yet (dummy 1.0)"],
-        fontsize=6,
-        frameon=False,
-    )
+    if dummies:
+        ax.plot(
+            [], [], "o:", color="0.4", markerfacecolor="white", markersize=3
+        )
+        handles = [*handles, ax.lines[-1]]
+        labels = [*labels, "not measured yet (dummy 1.0)"]
+    ax.legend(handles, labels, fontsize=6, frameon=False)
     fig.tight_layout(pad=0.3)
     fig.savefig(out_path)
     plt.close(fig)

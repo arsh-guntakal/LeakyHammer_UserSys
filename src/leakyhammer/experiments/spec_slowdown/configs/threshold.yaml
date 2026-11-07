@@ -1,16 +1,14 @@
 # Geometric-mean slowdown of DREAM-C against the RowHammer threshold T_RH
 # (tracker threshold T_TH = T_RH / 2). A low threshold fires mitigations often;
-# a high one should approach the baseline (dashed line). Same programs, 2M
-# instructions and baseline as "paper", so its baseline runs are reused:
-#   run --config threshold --batch paper --timeout 600 -j 150
-#   plot --config threshold --batch paper
+# a high one should approach the baseline (dashed line). Every program
+# stops after the same 4M committed instructions (its own batch, since the cap
+# differs from "paper"):
+#   run --config threshold --timeout 780 -j 170
+#   plot --config threshold
 figure: threshold
-max_insts: 2000000
+max_insts: 4000000
 reference: baseline_allbank
-defenses: [baseline_allbank, dream_trh128, dream_trh256]
-# Placeholders drawn at 1.0x, not run: at these thresholds a 2M-instruction run
-# would almost surely give 1.0. Replace with measurements from longer runs.
-planned: [dream_trh512, dream_trh1024, dream_trh2048, dream_trh4096]
+defenses: [baseline_allbank, dream_trh128, dream_trh256, dream_trh512, dream_trh1024, dream_trh2048, dream_trh4096]
 benchmarks:
   - name: perlbench_r
   - name: gcc_r
