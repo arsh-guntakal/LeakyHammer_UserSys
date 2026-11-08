@@ -237,14 +237,21 @@ def test_reference_must_be_one_of_the_defenses(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
-def test_paper_config_lists_every_rate_program_and_the_planned_defenses() -> (
+def test_spec_config_lists_every_rate_program_and_the_planned_defenses() -> (
     None
 ):
-    """The paper figure has all 23 SPECrate programs and four placeholders."""
-    config = slow.load_config("paper")
+    """The SPEC figure has all 23 SPECrate programs and two placeholders."""
+    config = slow.load_config("spec")
     assert len(config.benchmarks) == 23 and config.figure == "overview"
-    assert config.defenses == ("baseline_allbank", "dream")
-    assert config.planned == ("prac", "dream_r", "rrs", "tprac")
+    assert config.defenses == (
+        "baseline",
+        "baseline_allbank",
+        "dream",
+        "prac",
+        "tprac",
+    )
+    assert config.planned == ("dream_r", "rrs")
+    assert config.matched_controls
 
 
 @pytest.mark.unit
@@ -252,8 +259,8 @@ def test_overview_is_double_column_width_with_placeholders(
     tmp_path: Path,
 ) -> None:
     """The overview is 7.16 inches wide and draws unmeasured bars too."""
-    config = slow.load_config("paper")
-    table = {"mcf_r": {"baseline_allbank": 1.0, "dream": 1.02}}
+    config = slow.load_config("spec")
+    table = {"mcf_r": {"baseline": 1.0, "dream": 1.02, "prac": 1.03}}
     out = tmp_path / "f.png"
     slowplot.plot_overview(table, config, str(out))
     assert out.stat().st_size > 1000
@@ -278,9 +285,7 @@ def test_configs_sharing_a_batch_write_different_files(
             batch / "mcf_r_baseline", {"status": "ok", "sim_seconds": 1.0}
         )
         slowplot.main(["--config", str(path), "--batch", "shared"])
-    assert (batch / "figure_a.png").is_file() and (
-        batch / "figure_b.png"
-    ).is_file()
+    assert (batch / "a.png").is_file() and (batch / "b.png").is_file()
 
 
 @pytest.mark.unit
@@ -345,7 +350,7 @@ def test_threshold_defense_sets_half_of_trh(tmp_path: Path) -> None:
     plugin = text["MemorySystem"]["BHDRAMController"]["plugins"][0]
     assert plugin["ControllerPlugin"]["threshold"] == 125
     with pytest.raises(ValueError):
-        slow.check_defense("prac_trh250")
+        slow.check_defense("rfm_trh250")
 
 
 @pytest.mark.regression
@@ -362,3 +367,55 @@ def test_work_dir_path_length_is_the_same_for_every_defense(
     dirs = {slow.work_dir(tmp_path, "omnetpp_r", d) for d in names}
     assert len(dirs) == len(names)
     assert len({len(str(d)) for d in dirs}) == 1
+
+
+@pytest.mark.unit
+def test_threshold_defenses_set_their_own_parameters(tmp_path: Path) -> None:
+    """PRAC and TPRAC at T_RH back off at T_RH / 2; TPRAC sizes its window."""
+    prac = yaml.safe_load(
+        slow.config_path("prac_trh512", tmp_path / "p").read_text()
+    )
+    plugins = prac["MemorySystem"]["BHDRAMController"]["plugins"]
+    assert plugins[0]["ControllerPlugin"]["abo_threshold"] == 256
+    tprac = yaml.safe_load(
+        slow.config_path("tprac_trh512", tmp_path / "t").read_text()
+    )
+    by_impl = {
+        p["ControllerPlugin"]["impl"]: p["ControllerPlugin"]
+        for p in tprac["MemorySystem"]["BHDRAMController"]["plugins"]
+    }
+    assert by_impl["PRAC"]["abo_threshold"] == 256
+    assert by_impl["TPRAC"]["tb_rfm_window_ns"] == 256 * slow.ACT_NS
+
+
+@pytest.mark.unit
+def test_each_technique_has_its_own_control() -> None:
+    """DREAM-C has the all-bank control; PRAC and TPRAC the plain baseline."""
+    assert slow.control("dream_trh128") == "baseline_allbank"
+    assert slow.control("prac") == "baseline"
+    assert slow.control("tprac_trh4096") == "baseline"
+
+
+@pytest.mark.unit
+def test_matched_controls_normalize_each_technique_separately() -> None:
+    """A defense's slowdown uses the time of its own control."""
+    config = slow.SlowdownConfig(
+        "x",
+        1,
+        ("baseline", "baseline_allbank", "dream", "prac"),
+        (slow.Benchmark("mcf_r"),),
+        matched_controls=True,
+    )
+    seconds = {
+        "baseline": 1.0,
+        "baseline_allbank": 2.0,
+        "dream": 2.2,
+        "prac": 1.1,
+    }
+    records = {
+        slow.trial_name("mcf_r", d): {"status": "ok", "sim_seconds": t}
+        for d, t in seconds.items()
+    }
+    row = slowplot.slowdowns(config, records)["mcf_r"]
+    assert row["dream"] == pytest.approx(1.1)
+    assert row["prac"] == pytest.approx(1.1)

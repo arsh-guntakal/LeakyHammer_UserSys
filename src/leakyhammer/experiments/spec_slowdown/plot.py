@@ -25,23 +25,34 @@ from leakyhammer import results
 from leakyhammer.experiments.spec_slowdown.main import (
     EXPERIMENT,
     SlowdownConfig,
+    control,
     load_config,
     split_threshold,
     trial_name,
 )
 
-FIGURE_FILE = "figure_{config}.pdf"
+FIGURE_FILE = "{config}.pdf"
 """Name of the figure written in the batch directory, per config, so two
 configs that share a batch do not overwrite each other."""
 
-PNG_FILE = "figure_{config}.png"
+PNG_FILE = "{config}.png"
 """The same figure as an image, for slides."""
 
-TABLE_FILE = "slowdown_{config}.csv"
+TABLE_FILE = "{config}.csv"
 """Name of the table written in the batch directory."""
 
 MEAN = "geomean"
 """Name of the group summarizing every benchmark."""
+
+COLORS = {
+    "baseline": "tab:blue",
+    "dream": "tab:orange",
+    "prac": "tab:green",
+    "dream_r": "tab:red",
+    "rrs": "tab:purple",
+    "tprac": "tab:brown",
+}
+"""One color per technique, the same in every figure."""
 
 LABELS = {
     "baseline": "Baseline",
@@ -77,7 +88,11 @@ def slowdowns(
             continue
         seconds = {d: r["sim_seconds"] for d, r in zip(config.defenses, found)}
         table[benchmark.name] = {
-            d: seconds[d] / seconds[config.reference] for d in config.defenses
+            d: seconds[d]
+            / seconds[
+                control(d) if config.matched_controls else config.reference
+            ]
+            for d in config.defenses
         }
     if table:
         table[MEAN] = {
@@ -87,6 +102,10 @@ def slowdowns(
             for d in config.defenses
         }
     return table
+
+
+CONTROLS = ("baseline", "baseline_allbank")
+"""The no-defense configurations a matched-control chart draws as "Baseline"."""
 
 
 def plot_slowdown(
@@ -148,13 +167,21 @@ def plot_overview(
     benchmarks, per technique.
     """
     series = [config.reference]
-    series += [d for d in config.defenses if d != config.reference]
+    series += [
+        d
+        for d in config.defenses
+        if d != config.reference
+        and not (config.matched_controls and d in CONTROLS)
+    ]
     series += [d for d in config.planned if d not in series]
     groups = [b.name for b in config.benchmarks] + [MEAN]
     width = 0.8 / len(series)
     fig, ax = plt.subplots(figsize=(DOUBLE_COLUMN_INCHES, 2.6))
     ax.axvline(len(groups) - 1.5, color="0.5", linewidth=0.5)
-    colors = plt.get_cmap("tab10")
+
+    def color(name: str) -> str:
+        return COLORS.get(split_threshold(name)[0], "0.5")
+
     for i, name in enumerate(series):
         offset = (i - (len(series) - 1) / 2) * width
         for g, group in enumerate(groups):
@@ -163,16 +190,16 @@ def plot_overview(
                 g + offset,
                 table[group][name] if measured else 1.0,
                 width,
-                color=colors(i) if measured else "white",
+                color=color(name) if measured else "white",
                 edgecolor="black" if measured else "0.6",
                 linewidth=0.3,
                 hatch=None if measured else "////",
             )
     handles = [
         matplotlib.patches.Patch(
-            facecolor=colors(i), edgecolor="black", linewidth=0.3
+            facecolor=color(name), edgecolor="black", linewidth=0.3
         )
-        for i in range(len(series))
+        for name in series
     ]
     handles.append(
         matplotlib.patches.Patch(
@@ -244,6 +271,7 @@ def plot_threshold(
             markersize=3,
             linewidth=1,
             label=LABELS.get(base, base),
+            color=COLORS.get(base),
         )
         # Placeholders continue the line, hollow and dashed: not measured.
         extra = sorted(dummies.get(base, []))

@@ -33,30 +33,39 @@ configurations = 30 runs, about 9 minutes in parallel (each run peaks near
 about 19K simulated instructions per host second), so the instruction cap is
 sized for it.
 
-## The paper figure
+## The paper figures
 
-`configs/paper.yaml` draws a double-column-width (7.16 in) overview with one
-group of bars per SPECrate 2017 program (all 23). Only the baseline and DREAM-C
-are measured, and only for programs staged so far; every other bar (PRAC,
-DREAM-R, RRS, TPRAC, and any unstaged program) is a hatched placeholder at 1.0x
-that says nothing about its value. Add a program by staging it and giving it
-`args`; add a defense by moving it from `planned` to `defenses`.
+Two configs draw the paper's figures. Both divide each technique by its own
+no-defense memory system (`matched_controls`): DREAM-C by `baseline_allbank`
+(its all-bank refresh, controller included) and PRAC and TPRAC by `baseline`.
+The controllers, refresh schemes and (for PRAC) DRAM timings differ, so a bar is
+the mitigation's own cost.
+
+- `configs/spec.yaml` draws `spec.pdf`: a double-column-width (7.16 in) overview
+  with one group of bars per SPECrate 2017 program (all 23) and a geometric
+  mean. Measured: baseline, DREAM-C, PRAC, TPRAC at their default parameters.
+  DREAM-R and RRS, and any program not staged, are hatched placeholders at 1.0x
+  that say nothing about their value. The value axis is truncated at 0.9x.
+- `configs/vary-threshold.yaml` draws `vary-threshold.pdf`: a single-column
+  figure of geometric-mean slowdown against the RowHammer threshold T_RH (128 to
+  4096), one line per technique, with a dashed line at 1.0 for the baseline. The
+  tracker threshold (DREAM-C's T_TH, PRAC's back-off) is T_RH / 2; TPRAC adds
+  one RFM per (T_RH / 2) x 48 ns, the time to activate one row that often. PRAC's
+  and TPRAC's DRAM timing changes make them slower than the baseline even at
+  a very high threshold.
 
 ```bash
-python -m leakyhammer.experiments.spec_slowdown.run --config paper --batch default
-python -m leakyhammer.experiments.spec_slowdown.plot --config paper --batch default
+python -m leakyhammer.experiments.spec_slowdown.run --config spec -j 100
+python -m leakyhammer.experiments.spec_slowdown.plot --config spec
+python -m leakyhammer.experiments.spec_slowdown.run --config vary-threshold -j 150
+python -m leakyhammer.experiments.spec_slowdown.plot --config vary-threshold
 ```
-
-Its "baseline" is DREAM-C's memory system with the plugin removed
-(`baseline_allbank`), so the ratio is the mitigation's own cost; the value axis
-is truncated at 0.9x. `run` reuses finished trials of the `default` batch and
-skips programs that are not staged.
 
 ## Output
 
 `results/spec_slowdown/<batch>/<benchmark>_<config>/` holds `sim.log`, gem5's
-`m5out/` and `result.json`. `plot` prints the table and writes `figure_<config>.pdf`, `figure_<config>.png`
-and `slowdown_<config>.csv` in the batch directory.
+`m5out/` and `result.json`. `plot` prints the table and writes `<config>.pdf`, `<config>.png` and `<config>.csv` in the
+batch directory.
 
 ## Read the numbers with these limits in mind
 

@@ -52,11 +52,19 @@ _CONFIG_KEYS = {
     "reference",
     "planned",
     "figure",
+    "matched_controls",
 }
 
 FIGURES = ("grouped", "overview", "threshold")
 """Figure styles: grouped bars of everything, the paper-width overview, or the
 geometric-mean slowdown against the RowHammer threshold."""
+
+THRESHOLD_DEFENSES = ("dream", "prac", "tprac")
+"""Defenses that can be run at a chosen RowHammer threshold."""
+
+ACT_NS = 48
+"""Row cycle time (tRC) in ns of the DDR5-3200AN preset, used to size TPRAC's
+window."""
 
 _THRESHOLD_NAME = re.compile(r"^(?P<base>[a-z_]+?)_trh(?P<trh>\d+)$")
 """A defense run at a chosen RowHammer threshold, e.g. "dream_trh250"."""
@@ -96,6 +104,8 @@ class SlowdownConfig:
     - planned (tuple[str, ...]): series drawn as placeholders because they are
       not measured yet; they are never run.
     - figure (str): one of "FIGURES".
+    - matched_controls (bool): divide each defense by its own no-defense
+      system ("control") instead of by "reference".
     """
 
     name: str
@@ -105,21 +115,78 @@ class SlowdownConfig:
     reference: str = BASELINE
     planned: Tuple[str, ...] = ()
     figure: str = "grouped"
+    matched_controls: bool = False
+
+
+def control(defense: str) -> str:
+    """Returns the no-defense configuration a defense is compared against.
+
+    The memory systems differ in more than the defense (controller, refresh
+    scheme, and for PRAC the DRAM timings), so each technique is divided by
+    the run of its own system without the defense, not by one shared baseline.
+    DREAM-C and RRS use all-bank refresh; everything else, and the baseline
+    itself, the delayed scheme.
+    """
+    base = split_threshold(defense)[0]
+    if base in ("dream", "rrs", ALLBANK_BASELINE):
+        return ALLBANK_BASELINE
+    return BASELINE
+
+
+def threshold_params(base: str, trh: int) -> Dict[str, Dict[str, Any]]:
+    """Returns the plugin parameters that make "base" protect threshold "trh".
+
+    Maps a plugin's name to its overridden parameters. The tracker's (DREAM-C's
+    T_TH, PRAC's back-off) threshold is T_RH / 2. TPRAC uses PRAC's, and its
+    timing-based RFM window is the time an attacker needs to issue that many
+    activations to one row, so no counter can reach the threshold between two
+    RFMs.
+    """
+    threshold = max(1, trh // 2)
+    if base == "dream":
+        return {"DREAM": {"threshold": threshold}}
+    if base == "prac":
+        return {"PRAC": {"abo_threshold": threshold}}
+    return {
+        "PRAC": {"abo_threshold": threshold},
+        "TPRAC": {"tb_rfm_window_ns": threshold * ACT_NS},
+    }
 
 
 def check_defense(defense: str) -> None:
     """Raises "ValueError" unless "defense" names a configuration."""
     base, trh = split_threshold(defense)
-    if trh is not None and base != "dream":
+    if trh is not None and base not in THRESHOLD_DEFENSES:
         raise ValueError(
-            f"'{defense}': only DREAM-C takes a RowHammer threshold (T_TH = "
-            "T_RH / 2)"
+            f"'{defense}': only {THRESHOLD_DEFENSES} take a RowHammer threshold"
         )
     if base not in (BASELINE, ALLBANK_BASELINE) and base not in DEFENSES:
         raise ValueError(
             f"Unknown defense '{defense}'; choose '{BASELINE}', "
             f"'{ALLBANK_BASELINE}' or one of {sorted(DEFENSES)}"
         )
+
+
+def _threshold_config(base: str, trh: int, out_dir: Path) -> Path:
+    """Writes a defense's config with its threshold set; returns its path."""
+    config = copy.deepcopy(
+        yaml.safe_load(DEFENSES[base].config_path.read_text(encoding="utf-8"))
+    )
+    plugins = config["MemorySystem"]["BHDRAMController"]["plugins"]
+    for impl, params in threshold_params(base, trh).items():
+        (plugin,) = [
+            p["ControllerPlugin"]
+            for p in plugins
+            if p.get("ControllerPlugin", {}).get("impl") == impl
+        ]
+        unknown = sorted(set(params) - set(plugin))
+        if unknown:
+            raise ValueError(f"{impl} has no parameter(s) {unknown}")
+        plugin.update(params)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "ramulator.yaml"
+    path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return path
 
 
 def config_path(defense: str, out_dir: Path) -> Path:
@@ -131,10 +198,7 @@ def config_path(defense: str, out_dir: Path) -> Path:
     check_defense(defense)
     base, trh = split_threshold(defense)
     if trh is not None:
-        # The paper's convention: the tracker threshold is half of T_RH.
-        return sim.effective_config(
-            DEFENSES[base], out_dir, {"threshold": max(1, trh // 2)}
-        )
+        return _threshold_config(base, trh, out_dir)
     if defense == BASELINE:
         return paths.RAMULATOR_CONFIG_DIR / BASELINE_CONFIG
     if defense != ALLBANK_BASELINE:
@@ -162,6 +226,13 @@ def load_config(config: Union[str, Path]) -> SlowdownConfig:
         raise ValueError(f"{name}: figure '{figure}' is not in {FIGURES}")
     for defense in defenses:
         check_defense(defense)
+    matched = bool(raw.get("matched_controls", False))
+    if matched:
+        missing = {control(d) for d in defenses} - set(defenses)
+        if missing:
+            raise ValueError(
+                f"{name}: 'defenses' must include {sorted(missing)}"
+            )
     if not raw.get("benchmarks"):
         raise ValueError(f"{name}: 'benchmarks' must list at least one entry")
     benchmarks = tuple(
@@ -175,6 +246,7 @@ def load_config(config: Union[str, Path]) -> SlowdownConfig:
         reference,
         tuple(str(d) for d in raw.get("planned", [])),
         figure,
+        matched,
     )
 
 
