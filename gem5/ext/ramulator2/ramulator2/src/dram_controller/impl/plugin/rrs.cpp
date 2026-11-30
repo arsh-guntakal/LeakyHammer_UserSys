@@ -17,13 +17,13 @@ class RRS : public IControllerPlugin, public Implementation {
     IDRAM* m_dram = nullptr;
     LinearMapperBase_with_rit* m_addr_mapper = nullptr;
 
-    int m_clk = 0;
+    long m_clk = 0;
 
     int m_num_hrt_entries = -1;
     int m_num_rit_entries = -1;
     int m_rss_threshold = -1;
     int m_reset_period_ns = -1;
-    int m_reset_period_clk = -1;
+    long m_reset_period_clk = -1;
     bool m_is_debug = false;
     
     int m_RD_req_id = -1;
@@ -52,6 +52,16 @@ class RRS : public IControllerPlugin, public Implementation {
     std::mt19937 generator;
     std::uniform_int_distribution<int> distribution;
 
+    // Requests the plugin sends for a swap carry this source id, so the tracker
+    // does not count the activations they cause.
+    static constexpr int k_swap_source_id = -2;
+    // One episode is the swaps queued together; it ends when every column
+    // command they queued has issued.
+    long m_swap_start_clk = -1;
+    long m_swap_last_clk = -1;
+    int  m_swap_cols_queued = 0;
+    int  m_swap_cols_done = 0;
+
     // statistics
     int s_num_swaps = 0;
     int s_num_unswaps = 0;
@@ -71,7 +81,7 @@ class RRS : public IControllerPlugin, public Implementation {
       m_dram = m_ctrl->m_dram;
       m_addr_mapper = (LinearMapperBase_with_rit*) memory_system->get_ifce<IAddrMapper>();
 
-      m_reset_period_clk = m_reset_period_ns / ((float) m_dram->m_timing_vals("tCK_ps") / 1000.0f);
+      m_reset_period_clk = (long) m_reset_period_ns * 1000L / m_dram->m_timing_vals("tCK_ps");
 
       m_RD_req_id = m_dram->m_requests("read");
       m_WR_req_id = m_dram->m_requests("write");
@@ -86,7 +96,7 @@ class RRS : public IControllerPlugin, public Implementation {
                              m_dram->get_level_size("bank") : 
                              m_dram->get_level_size("bankgroup") * m_dram->get_level_size("bank");
       m_num_rows_per_bank = m_dram->get_level_size("row");
-      m_num_cls = m_dram->get_level_size("column") / 8;
+      m_num_cls = m_dram->get_level_size("column") / m_dram->m_internal_prefetch_size;
 
       // Initialize hot-row tracker
       for (int i = 0; i < m_num_banks_per_rank * m_num_ranks; i++) {
@@ -100,7 +110,7 @@ class RRS : public IControllerPlugin, public Implementation {
       
       // setup random number generator
       generator = std::mt19937(1337);
-      distribution = std::uniform_int_distribution<int>(0, m_num_rows_per_bank);
+      distribution = std::uniform_int_distribution<int>(0, m_num_rows_per_bank - 1);
 
       // Register statistics
       register_stat(s_num_swaps).name("rss_num_swaps");
@@ -108,6 +118,14 @@ class RRS : public IControllerPlugin, public Implementation {
       register_stat(s_num_reswaps).name("rss_num_reswaps");
 
       if (m_is_debug) {
+        std::cout << "[Ramulator::RRS] config: hrt_entries=" << m_num_hrt_entries
+                  << " rit_entries=" << m_num_rit_entries
+                  << " threshold=" << m_rss_threshold
+                  << " rows=" << m_num_rows_per_bank
+                  << " banks=" << m_num_ranks * m_num_banks_per_rank
+                  << " bursts_per_row=" << m_num_cls
+                  << " reset_clk=" << m_reset_period_clk
+                  << " tck_ps=" << m_dram->m_timing_vals("tCK_ps") << std::endl;
         std::cout << "RRS is implemented." << std::endl
                   << "Number of HRT entries: " << m_num_hrt_entries << std::endl
                   << "Number of RIT entries: " << m_num_rit_entries << std::endl
@@ -127,17 +145,21 @@ class RRS : public IControllerPlugin, public Implementation {
         for (int i = 0; i < m_num_banks_per_rank * m_num_ranks; i++) {
           m_hot_row_tracker[i].clear();
           m_spillover_counter[i] = 0;
-          m_addr_mapper->rit_unlock();
         }
+        m_addr_mapper->rit_unlock();
         if (m_is_debug) {
-          std::cout << "----------------------------" << std::endl;
-          std::cout << "RRS is resetting. " << m_clk << std::endl;
-          for (int b = 0; b < m_num_banks_per_rank * m_num_ranks; b++)
-            m_addr_mapper->dump_rit(b);
+          std::cout << "[Ramulator::RRS] RESET clk=" << m_clk << std::endl;
         }
       }
 
       if (request_found) {
+        if (req_it->source_id == k_swap_source_id) {
+          if (m_dram->m_command_meta(req_it->command).is_accessing) {
+            m_swap_last_clk = m_clk;
+            if (++m_swap_cols_done == m_swap_cols_queued) end_swap_episode();
+          }
+          return;
+        }
         if (m_dram->m_command_meta(req_it->command).is_opening && m_dram->m_command_scopes(req_it->command) == m_row_level) {
           int flat_bank_id = req_it->addr_vec[m_bank_level];
           int accumulated_dimension = 1;
@@ -148,28 +170,14 @@ class RRS : public IControllerPlugin, public Implementation {
           
           int row_id = req_it->addr_vec[m_row_level];
 
-          if (m_is_debug) {
-            std::cout << "----------------------------" << std::endl;
-            std::cout << "RRS: ACT on row " << row_id << "         " << m_clk << std::endl;
-            std::cout << "  └  " << "bank: " << flat_bank_id << std::endl;
-          }
 
           // Check HRT
           if (m_hot_row_tracker[flat_bank_id].find(row_id) == m_hot_row_tracker[flat_bank_id].end()) {
-            if (m_is_debug) {
-              std::cout << "  └  " << "row " << row_id << " not in HRT." << std::endl;
-            }
             // if row is not in the table, check if the table is full 
             if (m_hot_row_tracker[flat_bank_id].size() < m_num_hrt_entries) {
-              if (m_is_debug) {
-                std::cout << "  └  " << "HRT is not full, inserting with count 1." << std::endl;
-              }
               // if table is not full, insert the row
               m_hot_row_tracker[flat_bank_id][row_id] = 1;
             } else {
-              if (m_is_debug) {
-                std::cout << "  └  " << "HRT is full, searching for a row to evict." << std::endl;
-              }
               // if table is full, find a row to evict
               bool found = false;
               int to_remove = -1;
@@ -178,9 +186,6 @@ class RRS : public IControllerPlugin, public Implementation {
               for (auto it = m_hot_row_tracker[flat_bank_id].begin(); it != m_hot_row_tracker[flat_bank_id].end(); it++) {
                 // if we find an entry with spillover counter value, evict it
                 if (it->second == m_spillover_counter[flat_bank_id]) {
-                  if (m_is_debug) {
-                    std::cout << "  └  " << "found a row to evict: " << it->first << std::endl;
-                  }
                   // if we find an entry, record it
                   spillover_value = it->second;
                   to_remove = it->first;
@@ -190,51 +195,35 @@ class RRS : public IControllerPlugin, public Implementation {
               }
 
               if (found) {
-                if (m_is_debug) {
-                  std::cout << "Removing row " << to_remove << " from HRT." << std::endl;
-                  std::cout << "Adding row " << row_id << " to HRT." << std::endl;
-                }
                 // remove to_remove from the table
                 m_hot_row_tracker[flat_bank_id].erase(to_remove);
                 // add row_id to the table
                 m_hot_row_tracker[flat_bank_id][row_id] = spillover_value + 1;
               }
               else {
-                if (m_is_debug) {
-                  std::cout << "  └  " << "no row to evict, incrementing spillover counter." << std::endl;
-                }
                 m_spillover_counter[flat_bank_id] += 1;
+                if (m_is_debug) {
+                  std::cout << "[Ramulator::RRS] ACT bank=" << flat_bank_id << " row=" << row_id
+                            << " count=0 spill=" << m_spillover_counter[flat_bank_id]
+                            << " clk=" << m_clk << std::endl;
+                }
                 return;
               }
             }
           } else {
-            if (m_is_debug) { 
-              std::cout << "  └  " << "row " << row_id << " in HRT. Incrementing its counter." << std::endl;
-            }
             // if row in table, increment its activation count
             m_hot_row_tracker[flat_bank_id][row_id] += 1;
           }
           // dump HRT for debug
-          if (m_is_debug) {
-            std::cout << "==========================" << std::endl;
-            std::cout << "HRT[" << flat_bank_id << "].size(): " << m_hot_row_tracker[flat_bank_id].size() << std::endl;
-            for (auto entry: m_hot_row_tracker[flat_bank_id]) {
-              std::cout << entry.first << ":\t" << entry.second << std::endl; 
-            }
-            std::cout << "Spillover counter: " << m_spillover_counter[flat_bank_id] << std::endl;
-            std::cout << "==========================" << std::endl;
-          }
 
           // row is now in the table, check if the count exceeds the threshold
           if (m_is_debug) {
-            std::cout << "Row " << row_id << " in HRT" << std::endl;
-            std::cout << "  └  " << "threshold: " << m_rss_threshold << std::endl;
-            std::cout << "  └  " << "count: " << m_hot_row_tracker[flat_bank_id][row_id] << std::endl;
+            std::cout << "[Ramulator::RRS] ACT bank=" << flat_bank_id << " row=" << row_id
+                      << " count=" << m_hot_row_tracker[flat_bank_id][row_id]
+                      << " spill=" << m_spillover_counter[flat_bank_id]
+                      << " clk=" << m_clk << std::endl;
           }
           if (m_hot_row_tracker[flat_bank_id][row_id] % m_rss_threshold == 0) {
-            if (m_is_debug) {
-              std::cout << "Row " << row_id << " needs swapping!" << std::endl;
-            }
             // issue swap
 
             // check if the row is already swapped in the current epoch
@@ -242,41 +231,29 @@ class RRS : public IControllerPlugin, public Implementation {
             if (prev_swapped_row != -1) {
               if (m_addr_mapper->is_rit_locked(flat_bank_id, row_id)) {
                 // we need to swap both of the rows.
-                if (m_is_debug) {
-                  std::cout << "Row " << row_id << " is already swapped with row " << prev_swapped_row << " in the current epoch." << std::endl;
-                  std::cout << "We need to swap both rows." << std::endl;
-                }
                 // check if rit has empty slots
                 if (m_addr_mapper->is_rit_full(flat_bank_id)) {
                   // if rit is full, get a pair to unswap
                   auto unswap_pair = m_addr_mapper->get_unswap_pair(flat_bank_id, m_hot_row_tracker[flat_bank_id]);
-                  if (m_is_debug) {
-                    std::cout << "RIT is full." << std::endl;
-                    std::cout << "Unswapping row " << unswap_pair.first << " with row " << unswap_pair.second << std::endl;
-                  }
                   // unswap the pair
-                  issue_swap(req_it, unswap_pair.first, unswap_pair.second);
+                  issue_swap(req_it, flat_bank_id, unswap_pair.first, unswap_pair.second);
                   // remove the pair from the rit
-                  m_addr_mapper->rit_remove_entry(flat_bank_id, unswap_pair.first, unswap_pair.second);
+                  rit_remove(flat_bank_id, unswap_pair.first, unswap_pair.second);
 
                   s_num_unswaps++;
                 }
                 // get 2 new rows 
                 int dst_row0 = get_rand_row(flat_bank_id, row_id);
-                int dst_row1 = get_rand_row(flat_bank_id, row_id);
-                if (m_is_debug) {
-                  std::cout << "Swapping row " << row_id << " with row " << dst_row0 << std::endl;
-                  std::cout << "Swapping row " << prev_swapped_row << " with row " << dst_row1 << std::endl;
-                }
+                int dst_row1 = get_rand_row(flat_bank_id, row_id, dst_row0);
                 // remove the prev_swap entries
-                m_addr_mapper->rit_remove_entry(flat_bank_id, row_id, prev_swapped_row);
+                rit_remove(flat_bank_id, row_id, prev_swapped_row);
 
                 // issue new swaps
-                issue_swap(req_it, row_id, dst_row0);
-                issue_swap(req_it, prev_swapped_row, dst_row1);
+                issue_swap(req_it, flat_bank_id, row_id, dst_row0);
+                issue_swap(req_it, flat_bank_id, prev_swapped_row, dst_row1);
               
-                m_addr_mapper->rit_insert_entry(flat_bank_id, row_id, dst_row1);
-                m_addr_mapper->rit_insert_entry(flat_bank_id, prev_swapped_row, dst_row0);
+                rit_insert(flat_bank_id, row_id, dst_row0);
+                rit_insert(flat_bank_id, prev_swapped_row, dst_row1);
 
                 s_num_swaps++;
                 s_num_swaps++;
@@ -286,24 +263,18 @@ class RRS : public IControllerPlugin, public Implementation {
                 // find a row to swap with
                 int dst_row = get_rand_row(flat_bank_id, row_id);
                 
-                if (m_is_debug) {
-                  std::cout << "Row " << row_id << " is already swapped with row " << prev_swapped_row << " in the previous epochs." << std::endl;
-                  std::cout << "We need to unswap and reswap the row." << std::endl;
-                  std::cout << "Unswapping row " << row_id << " with row " << prev_swapped_row << std::endl;
-                  std::cout << "Swapping row " << row_id << " with row " << dst_row << std::endl;
-                }
                 
                 // unswap the pair
-                issue_swap(req_it, row_id, prev_swapped_row);
+                issue_swap(req_it, flat_bank_id, row_id, prev_swapped_row);
                 // remove the pair from the rit
-                m_addr_mapper->rit_remove_entry(flat_bank_id, row_id, prev_swapped_row);
+                rit_remove(flat_bank_id, row_id, prev_swapped_row);
 
                 s_num_unswaps++;
                 
                 // swap the pair
-                issue_swap(req_it, row_id, dst_row);
+                issue_swap(req_it, flat_bank_id, row_id, dst_row);
                 // add the pair to the rit
-                m_addr_mapper->rit_insert_entry(flat_bank_id, row_id, dst_row);
+                rit_insert(flat_bank_id, row_id, dst_row);
 
                 s_num_swaps++;
               }
@@ -313,40 +284,57 @@ class RRS : public IControllerPlugin, public Implementation {
               if (m_addr_mapper->is_rit_full(flat_bank_id)) {
                 // if rit is full, get a pair to unswap
                 auto unswap_pair = m_addr_mapper->get_unswap_pair(flat_bank_id, m_hot_row_tracker[flat_bank_id]);
-                if (m_is_debug) {
-                  std::cout << "RIT is full." << std::endl;
-                  std::cout << "Unswapping row " << unswap_pair.first << " with row " << unswap_pair.second << std::endl;
-                }
                 // unswap the pair
-                issue_swap(req_it, unswap_pair.first, unswap_pair.second);
+                issue_swap(req_it, flat_bank_id, unswap_pair.first, unswap_pair.second);
                 // remove the pair from the rit
-                m_addr_mapper->rit_remove_entry(flat_bank_id, unswap_pair.first, unswap_pair.second);
+                rit_remove(flat_bank_id, unswap_pair.first, unswap_pair.second);
 
                 s_num_unswaps++;
               }
 
               // find a row to swap with
               int dst_row = get_rand_row(flat_bank_id, row_id);
-              if (m_is_debug) {
-                std::cout << "Swapping row " << row_id << " with row " << dst_row << std::endl;
-              }
               // swap the pair
-              issue_swap(req_it, row_id, dst_row);
+              issue_swap(req_it, flat_bank_id, row_id, dst_row);
               // add the pair to the rit
-              m_addr_mapper->rit_insert_entry(flat_bank_id, row_id, dst_row);
+              rit_insert(flat_bank_id, row_id, dst_row);
 
               s_num_swaps++;
             }
 
-            if (m_is_debug) {
-              m_addr_mapper->dump_rit(flat_bank_id);
-            }
           }
         }
       }
     }
 
-    int get_rand_row(int bank_id, int row_id) {
+    void rit_insert(int bank, int a, int b) {
+      if (m_is_debug) {
+        std::cout << "[Ramulator::RRS] RIT-INSERT bank=" << bank << " a=" << a << " b=" << b
+                  << " clk=" << m_clk << std::endl;
+      }
+      m_addr_mapper->rit_insert_entry(bank, a, b);
+    }
+
+    void rit_remove(int bank, int a, int b) {
+      if (m_is_debug) {
+        std::cout << "[Ramulator::RRS] RIT-REMOVE bank=" << bank << " a=" << a << " b=" << b
+                  << " clk=" << m_clk << std::endl;
+      }
+      m_addr_mapper->rit_remove_entry(bank, a, b);
+    }
+
+    void end_swap_episode() {
+      if (m_is_debug) {
+        std::cout << "[Ramulator::RRS] SWAP-END start=" << m_swap_start_clk
+                  << " last=" << m_swap_last_clk << " cmds=" << m_swap_cols_done
+                  << std::endl;
+      }
+      m_swap_start_clk = -1;
+      m_swap_cols_queued = 0;
+      m_swap_cols_done = 0;
+    }
+
+    int get_rand_row(int bank_id, int row_id, int other_row = -1) {
       // find a row to swap with
       int dst_row = -1;
       while (dst_row == -1) {
@@ -354,14 +342,22 @@ class RRS : public IControllerPlugin, public Implementation {
         // check if rand row is in hrt or is in rit or is not row_id 
         if (m_hot_row_tracker[bank_id].find(rand_row) == m_hot_row_tracker[bank_id].end() 
             && m_addr_mapper->check_rit(bank_id, rand_row) == -1
-            && rand_row != row_id) {
+            && rand_row != row_id && rand_row != other_row) {
           dst_row = rand_row;
         }
       }
       return dst_row;
     }
 
-    void issue_swap(ReqBuffer::iterator& req_it, int src_row, int dst_row) {
+    // One swap of two rows through the channel, as a burst of reads then
+    // writes that the controller serves ahead of everything else.
+    void issue_swap(ReqBuffer::iterator& req_it, int flat_bank_id, int src_row, int dst_row) {
+      if (m_swap_start_clk < 0) m_swap_start_clk = m_clk;
+      m_swap_cols_queued += 4 * m_num_cls;
+      if (m_is_debug) {
+        std::cout << "[Ramulator::RRS] SWAP bank=" << flat_bank_id << " src=" << src_row
+                  << " dst=" << dst_row << " clk=" << m_clk << std::endl;
+      }
       // load addr_vec
       std::vector<int> addr_vec;
       for (int i = 0; i < req_it->addr_vec.size(); i++){
@@ -371,8 +367,9 @@ class RRS : public IControllerPlugin, public Implementation {
       // Read src_row to buffer0 
       addr_vec[m_row_level] = src_row;
       for (int cl = 0; cl < m_num_cls; cl++){
-        addr_vec[m_col_level] = cl << 3;
+        addr_vec[m_col_level] = cl * m_dram->m_internal_prefetch_size;
         Request swap_read_req(addr_vec, m_RD_req_id);
+        swap_read_req.source_id = k_swap_source_id;
         if (!m_ctrl->priority_send(swap_read_req)){
           std::cerr << "Check priority queue max size." << std::endl;
           exit(1);
@@ -382,8 +379,9 @@ class RRS : public IControllerPlugin, public Implementation {
       // Read dst_row to buffer1
       addr_vec[m_row_level] = dst_row;
       for (int cl = 0; cl < m_num_cls; cl++){
-        addr_vec[m_col_level] = cl << 3;
+        addr_vec[m_col_level] = cl * m_dram->m_internal_prefetch_size;
         Request swap_read_req(addr_vec, m_RD_req_id);
+        swap_read_req.source_id = k_swap_source_id;
         if (!m_ctrl->priority_send(swap_read_req)){
           std::cerr << "Check priority queue max size." << std::endl;
           exit(1);
@@ -393,8 +391,9 @@ class RRS : public IControllerPlugin, public Implementation {
       // Write buffer0 to dst_row
       addr_vec[m_row_level] = dst_row;
       for (int cl = 0; cl < m_num_cls; cl++){
-        addr_vec[m_col_level] = cl << 3;
+        addr_vec[m_col_level] = cl * m_dram->m_internal_prefetch_size;
         Request swap_write_req(addr_vec, m_WR_req_id);
+        swap_write_req.source_id = k_swap_source_id;
         if (!m_ctrl->priority_send(swap_write_req)){
           std::cerr << "Check priority queue max size." << std::endl;
           exit(1);
@@ -404,8 +403,9 @@ class RRS : public IControllerPlugin, public Implementation {
       // Write buffer1 to src_row
       addr_vec[m_row_level] = src_row;
       for (int cl = 0; cl < m_num_cls; cl++){
-        addr_vec[m_col_level] = cl << 3;
+        addr_vec[m_col_level] = cl * m_dram->m_internal_prefetch_size;
         Request swap_write_req(addr_vec, m_WR_req_id);
+        swap_write_req.source_id = k_swap_source_id;
         if (!m_ctrl->priority_send(swap_write_req)){
           std::cerr << "Check priority queue max size." << std::endl;
           exit(1);
