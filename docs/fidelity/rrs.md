@@ -120,7 +120,7 @@ or unlock, a table entry not mirrored into the address mapper, a row of twice th
 bursts, swap data moved to the wrong rows or bank). The first run left four alive:
 the mapper's table and the swap's own traffic were checked by nothing. They are now
 checked (`rss_table_mismatches` must be 0, and the replay requires each row of a
-swap to be read and written once per swap). RESULT_ADAPTER
+swap to be read and written once per swap). All 10 are killed.
 
 ## Does the attack still work?
 
@@ -139,11 +139,20 @@ T_S 800) and sized by the paper's rule after. Capacity in Kbps:
 | 50 | 0.432 | 0.113 | 0.6 | 23.6 | 0.426 | 0.281 | 0.7 | 6.9 |
 
 At T_S 50 the corrected plugin leaks far more than the report's measurement
-(0.43, a nearly closed channel, in `docs/replication.md`). The change comes
-from the plugin itself, not from a different attack: the sender and receiver
-are the same binaries. I did not isolate which of the fixes (half the bursts per
-swap, swap traffic no longer counted by the tracker, the re-swap's table
-pairs, the larger tracker) accounts for it, and four trials per cell are few.
+(0.43, a nearly closed channel, in `docs/replication.md`). The change comes from
+the plugin itself, not from a different attack: the sender and receiver are the
+same binaries. I did not isolate which of the fixes (half the bursts per swap,
+swap traffic no longer counted by the tracker, the re-swap's table pairs, the
+larger tracker) accounts for it. The plugin was then rewritten as a tested core
+with an adapter, and the tracker's key changed to the program's row; **the sweep
+re-run on that final plugin gives the same numbers to the digit** (BER 0.113 and
+0.281 at T_S 50, 0.266 and 0.380 at T_S 40), so neither change moved the channel.
+
+Four data patterns are few, and the report's four (0x00, 0x55, 0xAA, 0xFF) are
+the friendliest. Eight more (0x0F, 0xF0, 0x33, 0xCC, 0x01, 0x80, 0x7E, 0x81, same
+sizes, T_S 50) give a baseline BER of 0.253 and a noisy one of 0.326. Over all
+twelve patterns the baseline BER is 0.206 (about 12.8 Kbps of a raw 48.2) and the
+noisy one 0.311 (about 5.1 Kbps). The 23.6 Kbps above is the four-pattern figure.
 The report's RRS rows were measured with the plugin as it was and should be read
 with that in mind.
 
