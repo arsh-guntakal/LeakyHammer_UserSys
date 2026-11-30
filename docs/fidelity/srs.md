@@ -47,7 +47,10 @@ plugin's own log (the decision to the last burst, `SWAP-END`):
 | 2 | 28 | 4,196 ns | 2,098 ns |
 
 This is shorter than the paper's 2.7 us because a DDR5 sub-channel row is half
-the size of the paper's DDR4 row (64 bursts of 64 B against 128).
+the size of the paper's DDR4 row (64 bursts of 64 B against 128). It is longer than
+the streaming time of reads alone because consecutive writes to one bank group are
+spaced 16 clocks (10 ns) by the DDR5-3200AN timing, twice a read burst: 128 reads at
+5 ns and 128 writes at 10 ns are 1.92 us before the row opens.
 
 ## Deviations
 
