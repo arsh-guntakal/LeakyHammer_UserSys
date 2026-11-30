@@ -14,7 +14,10 @@ from leakyhammer.metrics import parse_poc
 def test_dream_poc_is_deterministic(
     tmp_path: Path, require_simulator: None
 ) -> None:
-    """DREAM's POC decodes to 'TTE??' (7/40 errors) every time.
+    """DREAM's POC decodes to '?TE??' (9/40 errors) every time.
+
+    The plugin follows the paper's counter rule, rate limit, 411 ns round and
+    32 ms table reset; before that it decoded 'TTE??' (7/40 errors).
 
     The simulation is deterministic, so this exact result is a regression
     guard for the whole stack: Ramulator plugin, attack programs, address
@@ -23,8 +26,8 @@ def test_dream_poc_is_deterministic(
     log = sim.poc(get_defense("dream"), tmp_path).run()
     decoded = parse_poc(log)
     assert decoded.sent_text == "UTECE"
-    assert decoded.decoded_text == "TTE??"
-    assert (decoded.errors, decoded.resyncs) == (7, 0)
+    assert decoded.decoded_text == "?TE??"
+    assert (decoded.errors, decoded.resyncs) == (9, 0)
 
 
 @pytest.mark.integration

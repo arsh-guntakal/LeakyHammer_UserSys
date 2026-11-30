@@ -512,6 +512,12 @@ class DDR5VRR : public IDRAM, public Implementation {
       m_BRC = param_group("RFM").param<int>("BRC").default_val(2);
       m_timing_vals("nDRFMab") = 2 * m_BRC * JEDEC_rounding_DDR5(tRRFsb_TABLE[0][density_id], tCK_ps);
       m_timing_vals("nDRFMsb") = 2 * m_BRC * JEDEC_rounding_DDR5(tRRFsb_TABLE[1][density_id], tCK_ps);
+      // DREAM-C issues 32 ACT and Pre+S commands to fill each bank's DAR before
+      // a DRFMab, so one round blocks the rank for longer than the DRFMab alone
+      // (411 ns against 280 ns in the paper). The plugin does not issue those
+      // commands; this adds their time to the DRFMab. 0 leaves the DRFMab alone.
+      const int drfm_sample_ns = param_group("RFM").param<int>("DRFM_sample_ns").default_val(0);
+      m_timing_vals("nDRFMab") += JEDEC_rounding_DDR5(drfm_sample_ns, tCK_ps);
       // NOTE: nRFM1/nRFM2/nRFMsb are intentionally left at the values set above
       // (derived from the JEDEC RFC table). Commit e462c3e overrode all five of
       // these to 5000 mem cycles to make DREAM-C's DRFMab events more visible
