@@ -9,7 +9,7 @@ import pytest
 from leakyhammer import paths
 
 HARNESS = Path(__file__).parent / "harness" / "dream_tracker.cc"
-PLUGIN_SRC = paths.REPO_ROOT / "gem5/ext/ramulator2/ramulator2/src"
+PLUGIN_SRC = paths.PLUGIN_SRC_DIR
 
 Driver = Callable[..., List[List[str]]]
 
@@ -242,3 +242,25 @@ def test_the_gang_rows_are_the_rows_that_index_to_the_entry(
             check.append(f"index 0 {b} {row}")
     indices = {line[1] for line in drive(check)}
     assert indices == {str(idx)}
+
+
+@pytest.mark.integration
+def test_a_banks_masks_differ_even_when_the_table_is_tiny(
+    drive: Driver,
+) -> None:
+    """With 8 entries and 8 segments every mask must still be different.
+
+    A random draw would repeat constantly in a table this small, so only the
+    redraw of a repeated mask keeps the segments of a bank apart.
+    """
+    k = 8
+    script = [init(rows=64, sharing=k, ranks=2)]
+    script += [
+        f"mask {r} {b} {s}"
+        for r in range(2)
+        for b in range(32)
+        for s in range(k)
+    ]
+    masks = [int(line[1]) for line in drive(script)]
+    for bank in range(64):
+        assert len(set(masks[bank * k : (bank + 1) * k])) == k
