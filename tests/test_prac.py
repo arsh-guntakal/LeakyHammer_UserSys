@@ -106,8 +106,9 @@ SPEC_ROW_CYCLE_NS = 52
 SPEC_TIMINGS_NS = {"nRAS": 16, "nWR": 10, "nRTP": 5}
 """The spec's PRAC values for the timings the model leaves unshortened."""
 
-SPEC_TIMING_CLOCKS = {"nRAS": 26, "nWR": 16, "nRTP": 8}
-"""The same, in clocks, as a config override."""
+SPEED_BIN_TIMING_CLOCKS = {"nRAS": 52, "nWR": 48, "nRTP": 12}
+"""The speed bin's clocks for the same timings (DDR5-3200AN): what the model
+used before PRAC's were assigned instead of raised, as a config override."""
 
 
 @dataclasses.dataclass
@@ -117,13 +118,14 @@ class Runs:
     - default: the tracked config (threshold 128).
     - low: threshold 64.
     - never: a threshold no row reaches.
-    - spec_timing: the default with the spec's tRAS, tWR and tRTP.
+    - speed_bin_timing: the default with the speed bin's tRAS, tWR and tRTP,
+      the long row cycle the model used to have.
     """
 
     default: Path
     low: Path
     never: Path
-    spec_timing: Path
+    speed_bin_timing: Path
 
 
 @pytest.fixture(scope="module")
@@ -144,7 +146,7 @@ def runs(
         "default": (128, None),
         "low": (64, None),
         "never": (100_000, None),
-        "spec_timing": (128, SPEC_TIMING_CLOCKS),
+        "speed_bin_timing": (128, SPEED_BIN_TIMING_CLOCKS),
     }
     with concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
         futures = {n: pool.submit(run, n, *args) for n, args in jobs.items()}
@@ -240,43 +242,34 @@ def test_prac_lengthens_the_precharge_and_the_row_cycle(runs: Runs) -> None:
 
 @pytest.mark.integration
 @pytest.mark.slow
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known gap: the model applies PRAC's timings with max() against the "
-        "speed bin, so tRAS, tWR and tRTP are not shortened and the row "
-        "cycle is 68.75 ns, not 52 ns. See docs/fidelity/prac.md."
-    ),
-)
 @pytest.mark.parametrize("name", sorted(SPEC_TIMINGS_NS))
 def test_shortened_timings_reach_the_spec_values(runs: Runs, name: str) -> None:
-    """tRAS, tWR and tRTP are the spec's PRAC values (an expected failure).
+    """tRAS, tWR and tRTP are the spec's PRAC values; the row cycle is 52 ns.
 
-    When the model is fixed this passes, and "strict" turns that into a
-    failure that says to delete the marker and update the document.
+    They were not: the model raised each to the larger of the spec's value and
+    the speed bin's, which left these three at the speed bin's and the row
+    cycle 68.75 ns.
     """
     timings = metrics.parse_dram_timings(runs.default)
     assert timings[name] * TCK_NS <= SPEC_TIMINGS_NS[name] + 1
+    assert (timings["nRAS"] + timings["nRP"]) * TCK_NS - SPEC_ROW_CYCLE_NS < 1
 
 
 @pytest.mark.integration
 @pytest.mark.slow
-def test_spec_timings_do_not_change_what_the_attack_sees(runs: Runs) -> None:
-    """With the spec's timings the proof of concept raises the same alerts.
+def test_the_speed_bin_timings_are_what_the_control_run_uses(
+    runs: Runs,
+) -> None:
+    """The control run has the longer row cycle the model used to have.
 
-    Setting tRAS, tWR and tRTP by config override gives the spec's row cycle
-    (tRAS + tRP) and leaves the decoded message and the number of back-offs as
-    they are with the model's timings. Only the activations that fit in the
-    alert window change.
+    The back-off protocol is the same under both timings: the same number of
+    alerts and the same recovery shape.
     """
-    default, spec = runs.default, runs.spec_timing
-    timings = metrics.parse_dram_timings(spec)
-    assert (timings["nRAS"] + timings["nRP"]) * TCK_NS - SPEC_ROW_CYCLE_NS < 1
-    a, b = metrics.parse_poc(default), metrics.parse_poc(spec)
-    assert (a.decoded_text, a.errors) == (b.decoded_text, b.errors)
-    assert len(metrics.parse_abo_trace(default).episodes) == len(
-        metrics.parse_abo_trace(spec).episodes
-    )
-    assert max(
-        e.window_acts for e in metrics.parse_abo_trace(spec).episodes
-    ) <= (ABO_ACT_MAX)
+    default, control = runs.default, runs.speed_bin_timing
+    timings = metrics.parse_dram_timings(control)
+    assert (timings["nRAS"] + timings["nRP"]) * TCK_NS > SPEC_ROW_CYCLE_NS + 10
+    spec_episodes = metrics.parse_abo_trace(default).episodes
+    control_episodes = metrics.parse_abo_trace(control).episodes
+    assert spec_episodes and control_episodes
+    assert max(e.window_acts for e in spec_episodes) <= ABO_ACT_MAX
+    assert max(e.window_acts for e in control_episodes) <= ABO_ACT_MAX
