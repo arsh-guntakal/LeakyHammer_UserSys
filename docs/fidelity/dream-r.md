@@ -1,0 +1,80 @@
+# DREAM-R: is it the paper's defense?
+
+DREAM-R did not exist in this repository; this branch implements it and checks
+it against the paper. The defense is from *DREAM: Enabling Low-Overhead
+Rowhammer Mitigation via Directed Refresh Management* (Taneja and Qureshi,
+ISCA 2025), Sec. 4 and Appendix E, read from the PDF. DREAM-C, the paper's
+other design, is `docs/fidelity/dream-c.md` (on its own pull request).
+
+DREAM-R has **no attack** here: LeakyHammer's receiver is tuned to DREAM-C's
+rank-wide DRFMab and RFM's stalls, and a DRFMsb stalls 8 banks, not the
+channel. The simulator runs below use the RFM attack's programs as a workload
+that hammers one bank (`defenses.py`: `dream_r` borrows `attacks/rfm`).
+
+## Mechanism
+
+| Paper | Code | Evidence |
+|---|---|---|
+| Each bank has a DRFM Address Register (DAR) with a valid bit; the sampled row waits in it (Sec. 4.2). | `DreamRCore`: `dar_valid`, `dar_row` per bank. | Every unit test; the replay rebuilds each bank's DAR from the plugin's own `SAMPLE` and `DRFM` lines and finds no sample into an occupied DAR (`test_every_logged_step_follows_the_papers_rules`). |
+| A DRFMsb mitigates the DARs of the 8 banks with the same index in each bank group, and empties them (Sec. 2.5, 4.1). | `fire()` visits `members(group)` (bank group x banks-per-group + index) and invalidates each. The plugin sends one DRFMsb per bank group (see "The model's DRFMsb"). | `test_a_drfm_mitigates_the_valid_dars_of_all_eight_banks_of_its_group`: 5 valid DARs of a group mitigated together, two others untouched. The log's `valid=` equals the replayed count and the plugin's `dream_r_num_drfm` is 8 per round. |
+| PARA: with probability p, if the DAR is valid issue a DRFMsb, then sample the row into the DAR (Listing 1). | `Tracker::Para` branch. | `test_para_samples_one_activation_in_p_inv_on_average` (1/50 within 10%); replay: a PARA round is for a sample or ATM only. |
+| MINT: a window of W activations selects one (SAN); a selection with an empty DAR is sampled into it, with a valid DAR it is kept in MC-SAR; at the window end, if MC-SAR is valid, issue a DRFMsb and sample every held row of the group into its DAR (Listing 2). | `Tracker::Mint` branch: `can`, `san`, `sar`. | `test_mint_selects_exactly_one_activation_in_every_window`, `test_mint_holds_the_second_selection_in_the_mc_sar_until_the_window_ends`, `test_mint_explicit_sampling_fills_the_dars_of_banks_holding_a_selection`; replay: 50 to 589 complete windows per run each have exactly one selection, and every MINT round is at a window end with a held row. |
+| ATM: a counter per sampled row; more than ATM-TH (20) activations of it force a DRFMsb (Sec. 4.4). | `atm` per bank, checked first on each activation. | `test_atm_alone_forces_the_drfm_at_the_21st_activation`; replay: every ATM round is at the activation that takes the count to 21, and none is missed. |
+| Delaying the DRFM raises the rows mitigated per DRFMsb (RLP): 7.55 for MINT, 3.23 for PARA (Table 5, Sec. 4.1). | The delayed DRFM above. | With 8 banks active in one group (`_rlp`): MINT 7.84, PARA 3.20 (4 banks: 3.94 and 2.23; 1 bank: 1.00 for both). |
+| MINT keeps a per-bank recently-sampled queue (2, 3 or 6 entries for W 25, 50 or 100) and skips a selection of a row in it; entries older than 2 tREFI are dropped (Sec. 6.1). | `rmaq`, sized by that rule when `rmaq_entries: -1`. | `test_the_rate_limit_skips_a_row_sampled_within_two_trefi`; a run with W 8 and a 3-entry queue skips 126 selections, at least 90% of them for a row the replay saw sampled within the window. |
+| For TRH 2000, with ATM: PARA p = 1/99, MINT W = 99 (Table 4). | `trh / 20 - 1` unless `para_p_inv`/`mint_window` is set. | `test_the_model_uses_the_papers_drfmsb_time_and_derived_parameters`. |
+| A DRFMsb blocks its banks for 240 ns (Sec. 2.5). | `nDRFMsb` = 2 x BRC x 60 ns. | The same test: 384 clocks of 0.625 ns. |
+
+## Parameters
+
+| Parameter | Paper | This repository |
+|---|---|---|
+| Tracker | PARA or MINT | `tracker` (default `mint`) |
+| TRH | 2000 for Table 4 | `trh: 2000`; PARA's p and MINT's W derive from it |
+| ATM-TH | 20 | `atm_threshold: 20` |
+| RMAQ | 2, 3, 6 for W 25, 50, 100 | `rmaq_entries: -1` applies that rule |
+| Group | 8 banks with one bank index | 8 bank groups x index; 4 groups per rank |
+
+## The model's DRFMsb
+
+The DDR5-VRR model's DRFMsb command, which nothing used before, deadlocked the
+simulation: its prerequisite waited for the banks of the same index in every bank group
+to close, but the `PREsb` it issued closed only the addressed group's bank, so one row
+left open in another group stopped the controller's priority queue forever. The command is
+now a per-bank command (close the bank if open, then 240 ns), and DREAM-R sends one per bank
+group of the round's group. The 8 banks of a group therefore start within a few clocks of
+each other, not at the same instant.
+
+## Deviations
+
+| Paper | Here | Consequence |
+|---|---|---|
+| The tracker check precedes the ACT, and the DRFMsb precedes the sampled ACT. | The plugin sees the ACT as it issues; the DRFMsb is queued right behind it. | One activation per round is not delayed. |
+| Pre+S writes the DAR at row closure, and explicit sampling issues a dummy ACT and Pre+S. | A row enters its DAR when its ACT is seen; the explicit samples cost no time. | No stall for the sampling commands themselves, only for the DRFMsb. |
+| The DRFM refreshes the victim rows. | Only the stall. | The security guarantee is not tested. |
+| Workloads are SPEC and GAP traces on a DDR5-6000 model. | A single-bank hammer on DDR5-3200. | RLP is checked on a synthetic multi-bank stream, not the paper's workloads. |
+
+## What is not shown
+
+- **The tolerated-TRH analysis** (Appendix A and B: the revised p and W, ATM's
+  bound). The parameters follow Table 4 but their security is not re-derived.
+- **The performance results** (Fig. 9, Table 5 slowdowns).
+- **An attack on DREAM-R.** A receiver for a bank-group-wide stall would need
+  its own calibration (`latency_histogram`).
+- **Mutation testing of the simulator-level tests.** The replay is exercised
+  on synthetic good and bad logs (`tests/test_dream_r_trace.py`).
+
+## Reproducing
+
+```
+uv run pytest tests/test_dream_r_core.py tests/test_dream_r_trace.py   # 21 tests, seconds
+uv run pytest tests/test_dream_r.py                                    # 4 simulator runs, ~20 s
+```
+
+The traced runs hammer one bank under MINT (the tracked config), MINT with a
+short window and a rate-limit queue, PARA, and PARA with ATM-TH 4. The
+simulator's output and the guest's share one stream, so a log line is
+occasionally cut in half; the replay treats a state its surviving lines cannot
+explain as a desync, and the tests compare counts with the plugin's own stats
+(`dream_r_num_acts`, `dream_r_num_rounds`, `dream_r_num_drfm`, the per-reason
+round counts).
