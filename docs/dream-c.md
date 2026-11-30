@@ -19,11 +19,14 @@ configured by `gem5/configs/rhsc/ramulator/dream.yaml`.
   different banks that share a counter are unrelated. `set_assoc` uses
   `row mod entries`; it creates hot counters under the address mapping and is
   only useful as a comparison.
-- **On every ACT** the plugin increments the counter. At `threshold` it issues
-  `vertical_sharing` rank-wide `DRFMab` commands (about 280 ns of stall each) and
-  resets the counter.
-- **Reset** is gradual, one entry per rank every `reset_period_ns / entries`,
-  instead of one bulk wipe each refresh window.
+- **On every ACT** the plugin counts the activation. A counter already at
+  `threshold` starts a round: `vertical_sharing` rank-wide `DRFMab` commands
+  (280 ns each, plus 131 ns for the 32 ACT and Pre+S the paper issues first, so
+  411 ns a round), and the counter restarts at 1. A group mitigated within the
+  last two tREFI is not mitigated again (an 18-entry queue per rank, the paper's
+  rate limit); the round is skipped but the counter restarts.
+- **Reset** is gradual, one entry per rank every `reset_period_ns / entries`
+  (tREFW = 32 ms), instead of one bulk wipe each refresh window.
 
 | Parameter | Meaning |
 |---|---|
@@ -31,12 +34,15 @@ configured by `gem5/configs/rhsc/ramulator/dream.yaml`.
 | `vertical_sharing` | 1, 2, 4, 8 -> gangs of 32 to 256 rows; DRFMab commands per hit |
 | `grouping` | `random` or `set_assoc` |
 | `seed` | Seeds the per-bank masks (the attack must use the same value) |
-| `reset_period_ns` | tREFW, used to pace the reset |
+| `reset_period_ns` | tREFW (32 ms), used to pace the reset |
+| `rmaq_entries` | Rate-limit queue size (paper: 18); 0 disables it |
 
-**Deliberately not modeled:** the 32 ACT + Pre+S commands the paper issues
-before each `DRFMab`. The DDR5-VRR model already accounts for the rank-wide
-stall, which is all a user-space attacker can observe. Studying that overhead
-itself would mean injecting those transactions with `priority_send`.
+**Not modeled as commands:** the 32 ACT + Pre+S the paper issues before each
+`DRFMab`. Their time is added to the DRFMab (`RFM: DRFM_sample_ns` in the DRAM
+config), so a round blocks the rank for the paper's 411 ns, which is all a
+user-space attacker can observe. Studying their other effects would mean
+injecting those transactions with `priority_send`. How closely the plugin
+follows the paper is in [fidelity/dream-c.md](fidelity/dream-c.md).
 
 **Do not inflate the DRFM/RFM timings** in `DDR5-VRR.cpp` to make events more
 visible. An earlier change did (5000 cycles), which pushed every RFM stall
@@ -118,6 +124,11 @@ mean over the noise rates (3 per pattern):
 | 125 | 250 | 0.283 | 6.69 | 0.344 | 3.42 |
 | 250 | 500 | 0.387 | 1.79 | 0.396 | 1.51 |
 | 500 | 1000 | 0.473 | 0.10 | 0.400 | 1.40 |
+
+These numbers predate the plugin following the paper's counter rule, 32 ms
+reset, rate limit and 411 ns round; [fidelity/dream-c.md](fidelity/dream-c.md)
+has them re-measured (the shape is the same, the lowest thresholds about 2 to 3
+Kbps lower).
 
 So DREAM-C with random grouping leaks: a usable channel at low thresholds that
 shrinks as T_TH grows. Do not over-read the trend. The threshold-500 noise row
