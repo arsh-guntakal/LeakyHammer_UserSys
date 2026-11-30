@@ -58,54 +58,49 @@ the channel-wide stall.
 | ABO_Delay | equal to N_mit | 4 |
 | tRFMab | 350 ns | 350 ns (560 clocks of 0.625 ns) |
 
-## Timing: a gap, measured
+## Timing
 
 PRAC changes the row cycle. Canpolat et al. give the deltas against DDR5-3200AN:
 tRP +21 ns, tRAS -16 ns, tRTP -2.5 ns, tWR -20 ns, tRC +5 ns. The TPRAC paper's
 Table 3 gives the resulting values: tRAS 16, tRP 36, tRTP 5, tWR 10, tRC 52 ns.
 
-`DDR5-VRR.cpp` applies them as `max(PRAC value, speed bin's value)`, so only the
-two *increases* take effect. Every run now prints the timings it ended up with
-(`parse_dram_timings`):
+The model used to apply them as `max(PRAC value, speed bin's value)`, so only the
+two *increases* took effect and tRAS, tWR and tRTP stayed at the speed bin's longer
+values: a row cycle (tRAS + tRP) of 68.75 ns, 32% longer than the spec's. The TPRAC
+authors' own `DDR5-PRAC.cpp` assigns the values; the model now does too. Every run
+prints the timings it ended up with (`parse_dram_timings`):
 
-| | Speed bin | PRAC spec | Model (measured) |
-|---|---|---|---|
-| tRAS | 32.5 ns | 16 ns | **32.5 ns** (52 clocks) |
-| tRP | 15 ns | 36 ns | 36.25 ns (58 clocks) |
-| tRTP | 7.5 ns | 5 ns | **7.5 ns** (12 clocks) |
-| tWR | 30 ns | 10 ns | **30 ns** (48 clocks) |
-| tRC, as configured | 46.9 ns | 52 ns | 51.9 ns (83 clocks) |
-| Row cycle actually enforced (tRAS + tRP) | 47.5 ns | 52 ns | **68.75 ns** |
+| | Speed bin | PRAC spec | Before | Now (measured) |
+|---|---|---|---|---|
+| tRAS | 32.5 ns | 16 ns | 32.5 ns (52 clocks) | 16.25 ns (26 clocks) |
+| tRP | 15 ns | 36 ns | 36.25 ns (58) | 36.25 ns (58) |
+| tRTP | 7.5 ns | 5 ns | 7.5 ns (12) | 5 ns (8) |
+| tWR | 30 ns | 10 ns | 30 ns (48) | 10 ns (16) |
+| Row cycle (tRAS + tRP) | 47.5 ns | 52 ns | 68.75 ns | 52.5 ns |
 
-The effective row cycle is 32% longer than the spec's, because the tRAS +
-tRP constraint, not `nRC`, is the binding one. The TPRAC authors' own
-`DDR5-PRAC.cpp` has these `max()` lines commented out and assigns the five
-values directly, so this is a known problem that they fixed; ours is the earlier
-form. The three shortened values are checked by `test_shortened_timings_reach_the_spec_values`,
-marked as an expected failure (strict), so fixing the model turns it into a
-failure that says to update this table.
+`test_shortened_timings_reach_the_spec_values` checks the three that were wrong
+and the row cycle; `test_the_speed_bin_timings_are_what_the_control_run_uses`
+keeps the old values as a control run and shows the back-off protocol is the same
+under both.
 
-**Did it matter for the attack?** `test_spec_timings_do_not_change_what_the_attack_sees`
-reruns the proof of concept with the spec's tRAS, tWR and tRTP (a config
-override, not a code change; the row cycle becomes 52.5 ns):
+**What it changed for the attack.** The proof of concept is unchanged (18 alerts,
+`MICRO`, 0 errors). The noise sweep (`prac_only`: four data patterns of 100
+bytes, baseline and four noise rates), before and after:
 
-| | Model's timings | Spec's timings |
-|---|---|---|
-| Alerts | 18 | 18 |
-| Decoded message | `MICRO`, 0 errors | `MICRO`, 0 errors |
-| Activations in the 180 ns window | 0 in 18 of 18 | 1 in 17 of 18 |
+| | Baseline BER | Baseline capacity | Noise BER | Noise capacity |
+|---|---|---|---|---|
+| Before (long row cycle) | 0.036 | 30.4 Kbps | 0.169 | 13.5 Kbps |
+| After (spec timings) | 0.036 | 30.4 Kbps | 0.075 | 24.0 Kbps |
 
-The proof of concept is unchanged. This was **not** measured for the noise
-sweeps, which run far longer and under load, so their capacities may move; they
-are the numbers the report quotes. The model is left as it is because the
-report's results were produced with it (`docs/replication.md`); changing it
-belongs in a separate PR that re-measures them.
+Without noise nothing moves. With noise the channel is clearer; I did not isolate
+why (four patterns, one noise-rate set). The report's PRAC noise numbers
+(13.5 Kbps) were measured with the long row cycle.
 
 ## Deviations, on purpose or inherited
 
 | Specified | Here | Consequence |
 |---|---|---|
-| Counters reset every tREFW (32 ms): the TPRAC paper's evaluation default; the first paper does not describe a reset. | No reset: only ACT and RFM are handled (the code has a `TODO` about PREs), so a counter falls only when an RFM mitigates its row. | None for runs shorter than tREFW: the proof of concept is about 1 ms and a noise-sweep trial sends for about 20 ms. Longer runs (SPEC benchmarks) accumulate counts. |
+| Counters reset every tREFW (32 ms): the TPRAC paper's evaluation default; the first paper does not describe a reset. | Every counter clears once per `reset_period_ns` (32 ms, new; it never reset before). | None for runs shorter than tREFW, which is all of them here. |
 | The counter is read-modify-written at precharge. | Incremented at the ACT. | A shift of one tRAS in when a count is reached. |
 | An RFM refreshes four victim rows. | Only the counter reset and the stall. | The receiver sees the stall, not the rows refreshed. |
 | The spec lets the controller use up to 3 activations in the ABO window. | The scheduler refuses any command that cannot finish before the recovery, which leaves 0 in the proof of concept. | Fewer activations leak into the window than the spec allows; the controller design matches the first paper's ("delay requests that cannot be served within the window"). |
@@ -116,10 +111,8 @@ belongs in a separate PR that re-measures them.
 - **The security guarantee.** Nothing here shows PRAC prevents bit flips, only
   that its counters, alert and recovery behave as described.
 - **The spec itself.** Not read; see above.
-- **The noise-sweep capacities under spec timings**, as noted.
-- **Mutation testing.** A deliberately broken plugin was not built to show the
-  simulator-level tests fail on it; the parsers are tested on good and bad
-  synthetic traces.
+- **Mutation testing of the PRAC plugin.** The parsers are tested on good and bad
+  synthetic traces; a deliberately broken plugin was not built.
 
 ## Reproducing
 
