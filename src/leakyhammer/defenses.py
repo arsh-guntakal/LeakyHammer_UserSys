@@ -161,6 +161,31 @@ DEFENSES: Dict[str, Defense] = {
             plugin_impl="RRS",
             poc_message="MICRO",
         ),
+        # PRAC and TPRAC attacked with a window of 100 us instead of 25 us. A
+        # sender needs about 20 us (threshold 481) or 43 us (995) of hammering to
+        # reach the threshold, so the 25 us window cannot trigger an alert there
+        # and says nothing about the defense.
+        Defense(
+            name="prac_w100",
+            config_file="prac.yaml",
+            txn_period_ns=100000,
+            noise_rates=_PRAC_NOISE,
+            poc_options="100000 5 aa",
+            poc_message="MICRO",
+            attack_dir="prac",
+            legacy_stem="prac",
+        ),
+        Defense(
+            name="tprac_w100",
+            config_file="tprac.yaml",
+            txn_period_ns=100000,
+            noise_rates=_PRAC_NOISE,
+            poc_options="100000 5 aa",
+            plugin_impl="TPRAC",
+            poc_message="MICRO",
+            attack_dir="prac",
+            legacy_stem="prac",
+        ),
         # Not a defense: the worst-case hammering program that audits the others
         # (attacks/audit); the configuration is a placeholder.
         Defense(
