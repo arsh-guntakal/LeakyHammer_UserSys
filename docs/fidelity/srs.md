@@ -62,7 +62,7 @@ spaced 16 clocks (10 ns) by the DDR5-3200AN timing, twice a read burst: 128 read
 | Place-back handles a chain through the place-back buffer, in one operation. | One place-back is a swap of two physical rows: the row goes home and the row that was at its home takes its place. | A chain shrinks by at least one entry per place-back and may take several epochs to disappear. |
 | The tracker may be Hydra. | Misra-Gries only. | The paper's mitigation is independent of the tracker. |
 | The table is updated when the swap finishes. | When it is decided. | As for RRS: only which row a probe opens in the microseconds of the swap. |
-| Latent activations: each swap activates the aggressor's original row once (Sec. 5), and the paper counts them in its security model. | Swap traffic is tagged and not counted by the tracker, and its activations are not tallied per row. | The latent-activation count (1 for SRS against 2N + 1 for RRS) is the paper's analytic result; it is not measured here. |
+| Latent activations: each swap leaves one activation on the aggressor's original row (Sec. 5), the paper's key difference from RRS (2N + 1 over N rounds). | Measured, not assumed: the plugin logs each row's reads, writes and activations per swap, and the replay requires each swapped row to be read and written once per swap. 1,026 of 1,088 swapped rows (94%) got one activation and 62 got two (a refresh landing inside the 2 us swap closes the row). | The count per swap matches the paper's one. The N-round total is the paper's analytic result and is not measured here. |
 | A place-back restores one row. | It also moves the row that was at the restored row's home, and that row's entry is locked for the epoch (every table change locks). | A chain can take more than one epoch to drain; the paper does not say whether such a row is locked. |
 | Place-backs are spread over the epoch. | One per bank every period, all banks on the same tick. | The 64 banks' place-backs arrive as a burst once per period. |
 | A full table of locked entries is not discussed (the table is sized so it cannot happen). | `activate()` throws and the simulation stops. | Reachable only with a table smaller than the rule above, which is how the first small test configurations failed. |
@@ -101,6 +101,13 @@ swap-unswap design does, to a receiver built for it. (Rates are capacity of a ra
 is a different attack from the one the report used, so these are not comparable
 with the report's RRS row.)
 
+## What a swap does to a row
+
+`srs_audit_max_row` is the most activations any physical row received in an epoch,
+swap traffic included, counted independently of the tracker. The plugin also counts
+disagreements between the address mapper's table and the core's after every change
+(`srs_table_mismatches`, required to be 0 and 0 in every traced run).
+
 ## Do the tests notice a broken core?
 
 `tools/mutate tests/mutants/srs_core.yaml` applies 12 deliberate bugs to
@@ -122,7 +129,6 @@ already guarantee. All 12 listed mutants are killed.
 - **The security result** (time to break above 2 years at T_RH 4,800, against
   4 hours for RRS) and its analytic model (Eq. 1 to 11).
 - **Performance** (Fig. 12; the paper's 0.7% Scale-SRS slowdown).
-- **Latent activations**, as above.
 - **Mutation testing of the plugin and the simulator-level replay.** The core is
   mutation-tested (above); the replay is exercised on synthetic good and bad logs
   (`tests/test_srs_trace.py`).
