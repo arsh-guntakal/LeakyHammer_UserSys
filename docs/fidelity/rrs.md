@@ -80,6 +80,48 @@ where a burst is 16 columns wide).
 | Hardware CAT structures, conflict-free by construction (Sec. 6). | Ideal associative tables (`unordered_map`). | The same behavior; the cost is not modelled. |
 | DDR4, 16 banks, 128 K rows. | DDR5, 64 banks, 64 K rows. | W stays about 1.36 M (tRC 46.9 ns). |
 
+## What a swap does to a row
+
+The paper counts the activations a swap adds to a row (its "latent" activations)
+in the security analysis of its successor, and a swap that streams a row through
+the controller reads it and writes it. The plugin logs, per episode, the reads,
+writes and activations of every row of a swap, and the replay requires each
+swapped row to be read once and written once per swap (64 bursts each) and no
+other row to be touched. In the 122 single-swap episodes of the three traced
+runs every swapped row was activated **exactly once** (244 of 244 rows): the
+read and the write of a row hit the same open row. The activation of a swap's
+rows by the swap itself is therefore one per row, which is what the paper assumes.
+
+`rss_audit_max_row` is the most activations any physical row received in an epoch,
+swap traffic included, counted independently of the tracker: 89 in the tracked
+configuration (T_S 50) and 39 and 83 in the two small ones (T_S 8 and 4, with a
+tracker of 16 and 6 entries that spills, so rows are swapped less often than the
+threshold says).
+
+## Do the tests notice a broken plugin?
+
+`tools/mutate tests/mutants/rrs_core.yaml` applies 17 deliberate bugs to
+`rrs_core.h`: a swap at every activation past the threshold, a tracker that counts
+the physical row, a spillover that never grows or replaces the wrong entry, a
+partner that may be tracked, in the table, or the same as the other new partner, a
+pair that is not locked or only one-directional, an epoch that does not unlock or
+clear, an eviction that takes a locked or a tracked pair or makes no room, a
+re-swap that moves the wrong row or keeps the old pair, an unswap not marked. The
+first version of this check ran the mutants against the simulator-level tests and
+five of eleven survived (the tracker's spillover and key and the partner rules were
+invisible to them, because a 65,536-row bank almost never draws an excluded row), so
+the decisions moved into the core and its own tests, with a 12-row bank where
+exclusions matter. All 17 are killed (one more change, dropping the
+partner-differs-from-the-row test, changes nothing and is not listed).
+
+`tests/mutants/rrs.yaml` builds ten bugs of the plugin's adapter into the simulator
+(swap traffic counted, the tracker's key logged wrongly, an epoch that does not clear
+or unlock, a table entry not mirrored into the address mapper, a row of twice the
+bursts, swap data moved to the wrong rows or bank). The first run left four alive:
+the mapper's table and the swap's own traffic were checked by nothing. They are now
+checked (`rss_table_mismatches` must be 0, and the replay requires each row of a
+swap to be read and written once per swap). RESULT_ADAPTER
+
 ## Does the attack still work?
 
 The sweep below ran before the previous-epoch re-swap was corrected (last row
@@ -112,17 +154,18 @@ with that in mind.
   here models bit flips or the destination rows' counts beyond the exclusion.
 - **Performance** (the paper's slowdowns, the 68 swaps per epoch of benign
   workloads).
-- **Mutation testing of the simulator-level tests.** The checks are
-  exercised on synthetic good and bad logs (`tests/test_rrs_trace.py`); a
-  deliberately broken plugin was not built.
+- **The security guarantee beyond the audit above**: the audit counts activations
+  of physical rows but does not model victims' disturbance or an attacker that
+  adapts to where its rows were swapped.
 - **The 400 to 500 ns spike** the report describes for RRS. The model's
   swap stalls are microseconds (above).
 
 ## Reproducing
 
 ```
-uv run pytest tests/test_rrs_trace.py                 # 13 unit tests, milliseconds
+uv run pytest tests/test_rrs_core.py tests/test_rrs_trace.py   # 31 tests, seconds
 uv run pytest tests/test_rrs.py                       # 3 simulator runs, ~20 s
+uv run python tools/mutate tests/mutants/rrs_core.yaml   # 17 mutants of the core
 uv run python -m leakyhammer.experiments.noise_sweep.run --config rrs_threshold -j 32
 ```
 
