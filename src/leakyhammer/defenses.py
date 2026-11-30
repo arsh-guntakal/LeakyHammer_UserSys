@@ -224,7 +224,8 @@ def parse_variant(
 
     "extra_keys" are additional keys the calling experiment accepts (it reads
     them itself). Unknown keys, unknown defenses, and overrides on a defense
-    with no tunable plugin all raise "ValueError".
+    with no tunable plugin (unless a key names its plugin, "PRAC.abo_threshold")
+    all raise "ValueError".
     """
     if not isinstance(raw, Mapping) or "defense" not in raw:
         raise ValueError(f"Each variant needs a 'defense' key, got {raw!r}")
@@ -233,6 +234,7 @@ def parse_variant(
         raise ValueError(f"Unknown variant key(s) {sorted(unknown)}")
     spec = get_defense(raw["defense"])
     overrides = tuple(sorted((raw.get("overrides") or {}).items()))
-    if overrides and spec.plugin_impl is None:
+    bare = [key for key, _ in overrides if "." not in key]
+    if bare and spec.plugin_impl is None:
         raise ValueError(f"Defense '{spec.name}' takes no overrides")
     return Variant(spec.name, overrides)

@@ -1,0 +1,15 @@
+# TPRAC at the pairings the paper and its artifact evaluate: a TB-Window with
+# the back-off threshold chosen for it, at four Rowhammer thresholds (N_RH
+# 1024, 512, 256, 128), each with PRAC alone at the same back-off threshold as
+# the control the window is meant to close.
+patterns: ["0x00", "0x55", "0xAA", "0xFF"]
+msg_bytes: 100
+variants:
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 6070, PRAC.abo_threshold: 995}}
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 2898, PRAC.abo_threshold: 481}}
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 1442, PRAC.abo_threshold: 222}}
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 974, PRAC.abo_threshold: 80}}
+  - {defense: prac, overrides: {PRAC.abo_threshold: 995}}
+  - {defense: prac, overrides: {PRAC.abo_threshold: 481}}
+  - {defense: prac, overrides: {PRAC.abo_threshold: 222}}
+  - {defense: prac, overrides: {PRAC.abo_threshold: 80}}
