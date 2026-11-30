@@ -16,7 +16,8 @@ from typing import Dict, List, Tuple, Union
 _CONFIG = re.compile(r"\[Ramulator::RRS\] config: (.*)$", re.MULTILINE)
 _EVENT = re.compile(
     r"\[Ramulator::RRS\] (?:"
-    r"ACT bank=(?P<ab>\d+) row=(?P<arow>\d+) count=(?P<acount>\d+)"
+    r"ACT bank=(?P<ab>\d+) row=(?P<arow>\d+) phys=(?P<aphys>\d+)"
+    r" count=(?P<acount>\d+)"
     r" spill=(?P<aspill>\d+) clk=(?P<aclk>\d+)"
     r"|SWAP bank=(?P<sb>\d+) src=(?P<ssrc>\d+) dst=(?P<sdst>\d+)"
     r" clk=(?P<sclk>\d+)"
@@ -35,7 +36,8 @@ class Event:
 
     - kind (str): "act", "swap", "insert", "remove", "end" or "reset".
     - bank, clk (int): where and when; -1 when not applicable.
-    - a, b (int): rows. An activation's row and count, a swap's source and
+    - a, b (int): rows. An activation's row (the one the program addressed)
+      and count, a swap's source and
       destination, a table change's two rows, an episode's first and last
       swap command clocks.
     - spill (int): the bank's spillover counter after an activation; for an
@@ -48,6 +50,7 @@ class Event:
     a: int = -1
     b: int = -1
     spill: int = -1
+    phys: int = -1
 
 
 @dataclass
@@ -98,6 +101,7 @@ def parse_trace(path: Union[str, Path]) -> RrsTrace:
                     int(m.group("arow")),
                     int(m.group("acount")),
                     int(m.group("aspill")),
+                    int(m.group("aphys")),
                 )
             )
         elif m.group("sb"):
@@ -215,7 +219,7 @@ def check_trace(trace: RrsTrace) -> TraceCheck:
                 spill[e.bank] = e.spill
             if count and count % threshold == 0:
                 swaps_at[(e.bank, e.clk)] = []
-                trigger_row[(e.bank, e.clk)] = row
+                trigger_row[(e.bank, e.clk)] = e.phys
         elif e.kind == "swap":
             src, dst = e.a, e.b
             if not (0 <= src < rows and 0 <= dst < rows) or src == dst:

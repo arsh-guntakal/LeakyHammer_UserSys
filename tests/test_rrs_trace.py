@@ -13,10 +13,18 @@ CONFIG = (
 )
 
 
-def act(row: int, count: int, clk: int, spill: int = 0, bank: int = 0) -> str:
-    """Returns an activation line."""
+def act(
+    row: int,
+    count: int,
+    clk: int,
+    spill: int = 0,
+    bank: int = 0,
+    phys: int = -1,
+) -> str:
+    """Returns an activation line; "phys" is the row opened, default "row"."""
     return (
-        f"[Ramulator::RRS] ACT bank={bank} row={row} count={count} "
+        f"[Ramulator::RRS] ACT bank={bank} row={row} "
+        f"phys={row if phys < 0 else phys} count={count} "
         f"spill={spill} clk={clk}"
     )
 
@@ -197,9 +205,9 @@ def test_after_undoing_a_hot_rows_pair_its_home_is_swapped_on(
     base = [
         *GOOD,
         "[Ramulator::RRS] RESET clk=1000",
-        act(50, 1, 1001),
-        act(50, 2, 1002),
-        act(50, 3, 1003),
+        act(7, 1, 1001, phys=50),
+        act(7, 2, 1002, phys=50),
+        act(7, 3, 1003, phys=50),
         swap(50, 7, 1003),
         rit("REMOVE", 50, 7, 1003),
     ]

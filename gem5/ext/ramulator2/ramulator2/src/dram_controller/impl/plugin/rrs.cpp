@@ -184,14 +184,20 @@ class RRS : public IControllerPlugin, public Implementation {
           }
           
           int row_id = req_it->addr_vec[m_row_level];
+          // The tracker counts the row the program addressed, as the paper's does
+          // (its Figure 2 sends the original address to the tracker and the
+          // table in parallel), not the row the table sent the activation to.
+          // The table is symmetric, so a swapped row's partner is its address.
+          int partner = m_addr_mapper->check_rit(flat_bank_id, row_id);
+          int hrt_row = partner == -1 ? row_id : partner;
 
 
           // Check HRT
-          if (m_hot_row_tracker[flat_bank_id].find(row_id) == m_hot_row_tracker[flat_bank_id].end()) {
+          if (m_hot_row_tracker[flat_bank_id].find(hrt_row) == m_hot_row_tracker[flat_bank_id].end()) {
             // if row is not in the table, check if the table is full 
             if (m_hot_row_tracker[flat_bank_id].size() < m_num_hrt_entries) {
               // if table is not full, insert the row
-              m_hot_row_tracker[flat_bank_id][row_id] = 1;
+              m_hot_row_tracker[flat_bank_id][hrt_row] = 1;
             } else {
               // if table is full, find a row to evict
               bool found = false;
@@ -213,12 +219,12 @@ class RRS : public IControllerPlugin, public Implementation {
                 // remove to_remove from the table
                 m_hot_row_tracker[flat_bank_id].erase(to_remove);
                 // add row_id to the table
-                m_hot_row_tracker[flat_bank_id][row_id] = spillover_value + 1;
+                m_hot_row_tracker[flat_bank_id][hrt_row] = spillover_value + 1;
               }
               else {
                 m_spillover_counter[flat_bank_id] += 1;
                 if (m_is_debug) {
-                  std::cout << "[Ramulator::RRS] ACT bank=" << flat_bank_id << " row=" << row_id
+                  std::cout << "[Ramulator::RRS] ACT bank=" << flat_bank_id << " row=" << hrt_row << " phys=" << row_id
                             << " count=0 spill=" << m_spillover_counter[flat_bank_id]
                             << " clk=" << m_clk << std::endl;
                 }
@@ -227,18 +233,18 @@ class RRS : public IControllerPlugin, public Implementation {
             }
           } else {
             // if row in table, increment its activation count
-            m_hot_row_tracker[flat_bank_id][row_id] += 1;
+            m_hot_row_tracker[flat_bank_id][hrt_row] += 1;
           }
           // dump HRT for debug
 
           // row is now in the table, check if the count exceeds the threshold
           if (m_is_debug) {
-            std::cout << "[Ramulator::RRS] ACT bank=" << flat_bank_id << " row=" << row_id
-                      << " count=" << m_hot_row_tracker[flat_bank_id][row_id]
+            std::cout << "[Ramulator::RRS] ACT bank=" << flat_bank_id << " row=" << hrt_row << " phys=" << row_id
+                      << " count=" << m_hot_row_tracker[flat_bank_id][hrt_row]
                       << " spill=" << m_spillover_counter[flat_bank_id]
                       << " clk=" << m_clk << std::endl;
           }
-          if (m_hot_row_tracker[flat_bank_id][row_id] % m_rss_threshold == 0) {
+          if (m_hot_row_tracker[flat_bank_id][hrt_row] % m_rss_threshold == 0) {
             // issue swap
 
             // check if the row is already swapped in the current epoch
