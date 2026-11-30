@@ -162,9 +162,9 @@ DEFENSES: Dict[str, Defense] = {
             poc_message="MICRO",
         ),
         # PRAC and TPRAC attacked with a window of 100 us instead of 25 us. A
-        # sender needs about 20 us (threshold 481) or 43 us (995) of hammering to
-        # reach the threshold, so the 25 us window cannot trigger an alert there
-        # and says nothing about the defense.
+        # sender needs about 20 us (threshold 481) or 43 us (995) of hammering
+        # to reach the threshold, so the 25 us window cannot trigger an alert
+        # there and says nothing about the defense.
         Defense(
             name="prac_w100",
             config_file="prac.yaml",
