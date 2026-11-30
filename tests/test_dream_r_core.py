@@ -10,7 +10,7 @@ import pytest
 from leakyhammer import paths
 
 HARNESS = Path(__file__).parent / "harness" / "dream_r_core.cc"
-PLUGIN_SRC = paths.REPO_ROOT / "gem5/ext/ramulator2/ramulator2/src"
+PLUGIN_SRC = paths.PLUGIN_SRC_DIR
 
 Driver = Callable[[List[str]], List[List[str]]]
 
@@ -217,6 +217,24 @@ def test_the_rate_limit_skips_a_row_sampled_within_two_trefi(
     sampled = sum(1 for line in out if line[0] == "act" and line[1] == "1")
     assert sampled == 1
     assert skipped > 10
+
+
+@pytest.mark.integration
+def test_the_rate_limit_forgets_a_row_after_two_trefi(drive: Driver) -> None:
+    """With entries expiring, far fewer selections are skipped than without.
+
+    Some remain: a row explicitly sampled at a window's first activation is in
+    the queue when that same activation is selected.
+    """
+
+    def skips(age: int) -> int:
+        script = [init("mint", window=2, atm=10**6, rmaq=3, age=age, seed=1)]
+        script += [f"act 0 0 5 {i * 1000}" for i in range(200)]
+        out = drive(script)
+        return sum(1 for line in out if line[0] == "act" and line[3] == "1")
+
+    assert skips(10**9) > 90
+    assert skips(100) < 0.4 * skips(10**9)
 
 
 @pytest.mark.integration

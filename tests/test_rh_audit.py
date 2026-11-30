@@ -9,7 +9,7 @@ import pytest
 from leakyhammer import paths
 
 HARNESS = Path(__file__).parent / "harness" / "rh_audit.cc"
-PLUGIN_SRC = paths.REPO_ROOT / "gem5/ext/ramulator2/ramulator2/src"
+PLUGIN_SRC = paths.PLUGIN_SRC_DIR
 
 Driver = Callable[[List[str]], List[List[str]]]
 

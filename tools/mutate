@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Checks that the tests of a header notice deliberate bugs in it.
+
+A mutant is one exact text replacement in a header. For each mutant in a spec
+the tool copies the plugin headers to a temporary directory, applies the
+replacement, runs the spec's tests against that copy
+("LEAKYHAMMER_PLUGIN_SRC") and reports whether they failed (the mutant was
+killed) or passed (it survived, a bug the tests cannot see).
+
+Examples:
+    tools/mutate tests/mutants/dream_r_core.yaml
+    tools/mutate tests/mutants/dream_r_core.yaml --only atm-at-threshold
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence
+
+import yaml
+
+from leakyhammer import paths
+
+
+def load_spec(path: Path) -> Dict[str, Any]:
+    """Loads a mutant spec: the header, its tests and the mutants."""
+    spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for key in ("header", "tests", "mutants"):
+        if key not in spec:
+            raise ValueError(f"{path}: missing '{key}'")
+    return spec
+
+
+def run_mutant(spec: Dict[str, Any], mutant: Dict[str, str]) -> bool:
+    """Returns True if the tests fail on the mutant (it is killed)."""
+    header = paths.REPO_ROOT / spec["header"]
+    relative = header.relative_to(paths.PLUGIN_SRC_DIR)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        plugin_dir = root / relative.parent
+        plugin_dir.mkdir(parents=True)
+        for sibling in header.parent.glob("*.h"):
+            shutil.copy(sibling, plugin_dir / sibling.name)
+        target = plugin_dir / header.name
+        text = target.read_text(encoding="utf-8")
+        if text.count(mutant["old"]) != 1:
+            raise ValueError(
+                f"mutant '{mutant['name']}': the text to replace occurs "
+                f"{text.count(mutant['old'])} times in {header.name}"
+            )
+        target.write_text(
+            text.replace(mutant["old"], mutant["new"]), encoding="utf-8"
+        )
+        env = dict(os.environ, LEAKYHAMMER_PLUGIN_SRC=str(root))
+        done = subprocess.run(
+            ["pytest", "-x", "-q", "-p", "no:cacheprovider", *spec["tests"]],
+            cwd=paths.REPO_ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+    return done.returncode != 0
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    """Runs every mutant of a spec and prints which survived."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("spec", type=Path)
+    parser.add_argument("--only", help="run just the mutant with this name")
+    args = parser.parse_args(argv)
+    spec = load_spec(args.spec)
+    survivors: List[str] = []
+    for mutant in spec["mutants"]:
+        if args.only and mutant["name"] != args.only:
+            continue
+        killed = run_mutant(spec, mutant)
+        print(f"{'killed  ' if killed else 'SURVIVED'} {mutant['name']}")
+        if not killed:
+            survivors.append(mutant["name"])
+    print(f"{len(survivors)} survived of {len(spec['mutants'])}")
+    return 1 if survivors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
