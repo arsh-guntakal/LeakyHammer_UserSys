@@ -32,7 +32,7 @@ here has half the entries.
 
 | Parameter | Paper | This repository |
 |---|---|---|
-| T_TH | T_RH / 2, for T_RH 125 to 1000 (Table 6: 62, 125, 250, 500) | 40 by default (T_RH 80, below the paper's range; the attacker-favorable value the report uses); the `dream_threshold` sweep covers 40, 62, 125, 250, 500 |
+| T_TH | T_RH / 2, for T_RH 125 to 1000 (Table 6: 62, 125, 250, 500) | 40 by default (the plugin's own default is `threshold`, which has none; `DRFM_sample_ns` is 0 outside `dream.yaml`, so another config gets 280 ns rounds) (T_RH 80, below the paper's range; the attacker-favorable value the report uses); the `dream_threshold` sweep covers 40, 62, 125, 250, 500 |
 | Vertical sharing k | 1, 2, 4, 8 for T_RH 125, 250, 500, 1000 | 1 in every sweep; pair T_TH 125, 250, 500 with k 2, 4, 8 to follow the paper's table |
 | Reset window | tREFW = 32 ms | 32 ms |
 | Rate-limit queue | 18 entries per sub-channel | 18 |
@@ -47,6 +47,7 @@ here has half the entries.
 | 32 ACT and Pre+S commands populate the DARs. | Not issued; their 131 ns is added to the DRFMab. | The stall is 411 ns as in the paper; the row-buffer state of the 32 banks is not disturbed, and those commands are not counted by the tracker. |
 | The DRFM refreshes the victim rows of the DAR rows. | Only the stall. There is no per-row state or victim refresh. | The attacker sees the stall, not the rows refreshed. The security guarantee is not tested. |
 | The masks are secret, drawn at boot; the attacker does not know them (Sec. 2.1). | Fixed by `seed` (default 42), which the guest programs replicate. | See "Does the channel need the masks?" below. |
+| What a skipped round does to the counter is not stated. | It restarts at 1, as after a mitigation (the paper's tolerated-TRH argument for the rate limit treats the skipped group as mitigated). | If the counter were left at T_TH the group would hit again on every following activation. |
 | The reset is tied to REF commands. | Tied to the controller clock (one DRAM clock per tick, checked: the last logged clock matches the run's end time). | Equivalent in the long run. |
 | 128 K rows and DDR5-6000. | 64 K rows, DDR5-3200. | The table has half the entries; a gang still has 32 rows at k = 1. |
 
