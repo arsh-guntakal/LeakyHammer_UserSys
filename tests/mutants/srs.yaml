@@ -1,0 +1,28 @@
+# Deliberate bugs in the SRS plugin's adapter, built into the simulator one at a
+# time. Each must make tests/test_srs.py or tests/test_srs_trace.py fail. (The
+# decisions are mutation-tested through tests/mutants/srs_core.yaml.)
+header: gem5/ext/ramulator2/ramulator2/src/dram_controller/impl/plugin/srs.cpp
+build: [tools/build, --ramulator]
+tests: [tests/test_srs.py, tests/test_srs_trace.py]
+mutants:
+  - name: table-entry-not-mirrored
+    old: "m_addr_mapper->rit_set(c.bank, c.logical, c.physical, c.lock);"
+    new: ";"
+  - name: table-removal-not-mirrored
+    old: "m_addr_mapper->rit_erase(c.bank, c.logical);"
+    new: ";"
+  - name: epoch-does-not-clear-the-tracker
+    old: "        m_core->new_epoch();\n"
+    new: ""
+  - name: a-row-is-twice-the-bursts
+    old: "m_num_cls = m_dram->get_level_size(\"column\") / m_prefetch;"
+    new: "m_num_cls = m_dram->get_level_size(\"column\") / 8;"
+  - name: swap-moves-the-wrong-rows
+    old: "      send_row(av, b, m_WR_req_id);\n      send_row(av, a, m_WR_req_id);"
+    new: "      send_row(av, a, m_WR_req_id);\n      send_row(av, a, m_WR_req_id);"
+  - name: swap-goes-to-the-wrong-bank
+    old: "av[m_bank_level] = in_rank % m_banks_per_group;"
+    new: "av[m_bank_level] = 0;"
+  - name: log-counts-the-physical-row
+    old: "<< \" row=\" << logical << \" phys=\" << row"
+    new: "<< \" row=\" << row << \" phys=\" << row"

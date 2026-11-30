@@ -83,6 +83,7 @@ def test_the_replay_matches_the_plugins_own_counters(
     check = srs_trace.check_trace(trace)
     swaps = srs_trace.parse_counter(log, "srs_num_swaps")
     placebacks = srs_trace.parse_counter(log, "srs_num_placebacks")
+    assert srs_trace.parse_counter(log, "srs_table_mismatches") == 0
     assert 0.98 * swaps <= check.swaps <= swaps
     assert 0.98 * placebacks - 1 <= check.placebacks <= placebacks
 
@@ -134,3 +135,17 @@ def test_a_swap_moves_four_rows_of_bursts_and_stalls_the_channel(
     assert len(whole) >= 5
     mean = sum(whole) / len(whole)
     assert 1460 <= mean <= 1.8 * 1460
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_a_swap_activates_each_of_its_rows_once(traces: Traces) -> None:
+    """A swap activates each row once, twice if a refresh interrupts it."""
+    counts = []
+    for trace, _ in traces.values():
+        counts += [
+            a for pair in srs_trace.swap_activations(trace) for a in pair
+        ]
+    assert len(counts) >= 10
+    assert set(counts) <= {1, 2}
+    assert counts.count(1) >= 0.8 * len(counts)

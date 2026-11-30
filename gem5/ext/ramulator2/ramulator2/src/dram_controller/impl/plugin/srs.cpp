@@ -26,14 +26,17 @@
 //   transfers through the controller's ordinary DRAM protocol).
 // =============================================================================
 
+#include <array>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "base/base.h"
 #include "dram_controller/controller.h"
 #include "dram_controller/plugin.h"
 #include "addr_mapper/impl/rit.h"
+#include "dram_controller/impl/plugin/rh_audit.h"
 #include "dram_controller/impl/plugin/srs_core.h"
 
 namespace Ramulator {
@@ -77,6 +80,15 @@ class SRS : public IControllerPlugin, public Implementation {
     int  m_swap_cols_queued = 0;
     int  m_swap_cols_done = 0;
 
+    // What each row of the episode in progress saw: reads, writes and
+    // activations of the swap's own traffic, as the replay checks them.
+    std::unordered_map<long, std::array<int, 3>> m_io;
+    std::unique_ptr<RhAudit> m_audit;
+
+    size_t s_table_mismatches = 0;
+    size_t s_audit_max_row = 0;
+    size_t s_audit_max_victim = 0;
+    size_t s_swap_acts = 0;
     size_t s_num_acts = 0;
     size_t s_num_swaps = 0;
     size_t s_num_placebacks = 0;
@@ -120,6 +132,7 @@ class SRS : public IControllerPlugin, public Implementation {
           : std::max(1L, m_reset_period_clk / m_cfg.hrt_entries);
 
       m_core = std::make_unique<SrsCore>(m_cfg);
+      m_audit = std::make_unique<RhAudit>(m_cfg.banks);
       m_addr_mapper->init_rit(m_cfg.banks, m_cfg.rit_entries);
 
       // The paper sizes the tracker for the most activations a bank can see in
@@ -134,6 +147,10 @@ class SRS : public IControllerPlugin, public Implementation {
                   << " needs for " << max_acts << " activations per epoch." << std::endl;
       }
 
+      register_stat(s_table_mismatches).name("srs_table_mismatches");
+      register_stat(s_audit_max_row).name("srs_audit_max_row");
+      register_stat(s_audit_max_victim).name("srs_audit_max_victim");
+      register_stat(s_swap_acts).name("srs_swap_acts");
       register_stat(s_num_acts).name("srs_num_acts");
       register_stat(s_num_swaps).name("srs_num_swaps");
       register_stat(s_num_placebacks).name("srs_num_placebacks");
@@ -158,6 +175,7 @@ class SRS : public IControllerPlugin, public Implementation {
       if (m_clk % m_reset_period_clk == 0) {
         m_core->new_epoch();
         m_addr_mapper->rit_unlock();
+        m_audit->new_window();
         if (m_is_debug) {
           std::cout << "[Ramulator::SRS] RESET clk=" << m_clk << std::endl;
         }
@@ -170,8 +188,25 @@ class SRS : public IControllerPlugin, public Implementation {
 
       if (!request_found) return;
 
+      bool opens = m_dram->m_command_meta(req_it->command).is_opening
+                   && m_dram->m_command_scopes(req_it->command) == m_row_level;
+      if (opens) {
+        int b = flat_bank(req_it->addr_vec);
+        int r = req_it->addr_vec[m_row_level];
+        m_audit->activate(b, r);
+        s_audit_max_row = m_audit->max_row();
+        s_audit_max_victim = m_audit->max_victim();
+        if (req_it->source_id == k_swap_source_id) {
+          s_swap_acts++;
+          m_io[(long) b * 131072L + r][2]++;
+        }
+      }
+
       if (req_it->source_id == k_swap_source_id) {
         if (m_dram->m_command_meta(req_it->command).is_accessing) {
+          int b = flat_bank(req_it->addr_vec);
+          int r = req_it->addr_vec[m_row_level];
+          m_io[(long) b * 131072L + r][req_it->type_id == m_RD_req_id ? 0 : 1]++;
           m_swap_last_clk = m_clk;
           if (++m_swap_cols_done == m_swap_cols_queued) end_swap_episode();
         }
@@ -223,6 +258,17 @@ class SRS : public IControllerPlugin, public Implementation {
                     << " physical=" << c.physical << " clk=" << m_clk << std::endl;
         }
       }
+      // The mapper's table must be the core's: the same size, and the same
+      // place for every row a change touched.
+      for (const auto& c : res.changes) {
+        int placed = m_core->physical_of(c.bank, c.logical);
+        int want = placed == c.logical ? -1 : placed;
+        if (m_addr_mapper->check_rit(c.bank, c.logical) != want
+            || (int) m_addr_mapper->m_row_indirection_table[c.bank].size()
+                   != m_core->displaced(c.bank)) {
+          s_table_mismatches++;
+        }
+      }
     }
 
     void issue_swap(int bank, int a, int b, bool placeback) {
@@ -262,10 +308,16 @@ class SRS : public IControllerPlugin, public Implementation {
 
     void end_swap_episode() {
       if (m_is_debug) {
+        for (const auto& e : m_io) {
+          std::cout << "[Ramulator::SRS] SWAP-IO bank=" << e.first / 131072L
+                    << " row=" << e.first % 131072L << " rd=" << e.second[0]
+                    << " wr=" << e.second[1] << " act=" << e.second[2] << std::endl;
+        }
         std::cout << "[Ramulator::SRS] SWAP-END start=" << m_swap_start_clk
                   << " last=" << m_swap_last_clk << " cmds=" << m_swap_cols_done
                   << std::endl;
       }
+      m_io.clear();
       m_swap_start_clk = -1;
       m_swap_cols_queued = 0;
       m_swap_cols_done = 0;

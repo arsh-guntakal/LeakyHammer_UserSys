@@ -44,6 +44,14 @@ def table(logical: int, physical: int, clk: int, bank: int = 0) -> str:
     )
 
 
+def io(row: int, count: int = 1, act: int = 1, bank: int = 0) -> str:
+    """Returns the per-row traffic line of a swap's episode."""
+    return (
+        f"[Ramulator::SRS] SWAP-IO bank={bank} row={row} rd={count} "
+        f"wr={count} act={act}"
+    )
+
+
 def end(cmds: int) -> str:
     """Returns the line that closes a swap episode."""
     return f"[Ramulator::SRS] SWAP-END start=10 last=20 cmds={cmds}"
@@ -57,6 +65,8 @@ GOOD = [
     swap(7, 50, 3),
     table(7, 50, 3),
     table(50, 7, 3),
+    io(7),
+    io(50),
     end(4),
 ]
 
@@ -207,3 +217,17 @@ def test_a_log_without_a_config_line_is_rejected(tmp_path: Path) -> None:
     log.write_text("nothing\n")
     with pytest.raises(ValueError, match="no SRS config line"):
         srs_trace.parse_trace(log)
+
+
+@pytest.mark.unit
+def test_swap_traffic_must_read_and_write_exactly_the_rows_swapped(
+    check: Callable,
+) -> None:
+    """Each swapped row is read and written once per swap; others not at all."""
+    base = GOOD[:6]
+    assert check([*base, io(7), io(50), end(4)]).violations == []
+    wrong_row = check([*base, io(7), io(51), end(4)])
+    assert any("row 50 in bank 0" in v for v in wrong_row.violations)
+    assert any("no swap moved" in v for v in wrong_row.violations)
+    twice = check([*base, io(7, count=2), io(50), end(4)])
+    assert any("row 7 in bank 0" in v for v in twice.violations)

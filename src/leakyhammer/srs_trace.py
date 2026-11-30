@@ -24,6 +24,8 @@ _EVENT = re.compile(
     r" kind=(?P<skind>\w+) clk=(?P<sclk>\d+)"
     r"|MAP bank=(?P<mb>\d+) logical=(?P<ml>\d+) physical=(?P<mp>-?\d+)"
     r" clk=(?P<mclk>\d+)"
+    r"|SWAP-IO bank=(?P<iob>\d+) row=(?P<iorow>\d+) rd=(?P<iord>\d+)"
+    r" wr=(?P<iowr>\d+) act=(?P<ioact>\d+)"
     r"|SWAP-END start=(?P<estart>\d+) last=(?P<elast>\d+) cmds=(?P<ecmds>\d+)"
     r"|RESET clk=(?P<resetclk>\d+)"
     r")$",
@@ -35,7 +37,7 @@ _EVENT = re.compile(
 class Event:
     """One logged event.
 
-    - kind (str): "act", "swap", "placeback", "map", "end" or "reset".
+    - kind (str): "act", "swap", "placeback", "map", "io", "end" or "reset".
     - bank, clk (int): where and when; -1 when not applicable.
     - a, b (int): an activation's row (the one the program addressed) and
       count; a swap's two physical rows; a
@@ -124,6 +126,18 @@ def parse_trace(path: Union[str, Path]) -> SrsTrace:
                     int(m.group("mclk")),
                     int(m.group("ml")),
                     int(m.group("mp")),
+                )
+            )
+        elif m.group("iob"):
+            trace.events.append(
+                Event(
+                    "io",
+                    int(m.group("iob")),
+                    -1,
+                    int(m.group("iorow")),
+                    int(m.group("iord")),
+                    int(m.group("iowr")),
+                    int(m.group("ioact")),
                 )
             )
         elif m.group("estart"):
@@ -233,6 +247,8 @@ def check_trace(trace: SrsTrace) -> TraceCheck:
     pending: Dict[Tuple[int, int], Tuple[int, int]] = {}
     swap_events = 0
     swap_bursts = 0
+    episode_swaps: List[Tuple[int, int, int]] = []
+    episode_io: Dict[Tuple[int, int], Tuple[int, int]] = {}
 
     def fail(message: str) -> None:
         result.violations.append(message)
@@ -274,7 +290,10 @@ def check_trace(trace: SrsTrace) -> TraceCheck:
                 bank.spill = e.spill
             if count and count % threshold == 0:
                 trigger[e.bank] = (e.phys, e.clk)
+        elif e.kind == "io":
+            episode_io[(e.bank, e.a)] = (e.b, e.spill)
         elif e.kind in ("swap", "placeback"):
+            episode_swaps.append((e.bank, e.a, e.b))
             swap_events += 1
             a, b = e.a, e.b
             if not (0 <= a < rows and 0 <= b < rows) or a == b:
@@ -318,6 +337,22 @@ def check_trace(trace: SrsTrace) -> TraceCheck:
         elif e.kind == "map":
             pending[(e.bank, e.a)] = (e.b, e.clk)
         elif e.kind == "end":
+            moved: Dict[Tuple[int, int], int] = {}
+            for bank_id, x, y in episode_swaps:
+                for row in (x, y):
+                    moved[(bank_id, row)] = moved.get((bank_id, row), 0) + 1
+            for key, times in moved.items():
+                if episode_io.get(key) != (times * bursts, times * bursts):
+                    fail(
+                        f"swap traffic of row {key[1]} in bank {key[0]}: "
+                        f"{episode_io.get(key)} reads and writes, "
+                        f"{times * bursts} of each expected"
+                    )
+            for key in episode_io:
+                if key not in moved:
+                    fail(f"swap traffic of row {key[1]}, which no swap moved")
+            episode_swaps.clear()
+            episode_io.clear()
             swap_bursts += e.spill
         else:
             result.resets += 1
@@ -339,3 +374,29 @@ def check_trace(trace: SrsTrace) -> TraceCheck:
             f"the {needed} they need"
         )
     return result
+
+
+def swap_activations(trace: SrsTrace) -> List[Tuple[int, int]]:
+    """Returns the activations of the two rows of each single-swap episode.
+
+    A swap that moves rows X and Y through the controller activates each of
+    them for its reads and writes; the count is what a swap adds to a row's
+    unmitigated activations (the paper's "latent" activations). Episodes of
+    several swaps are left out, because their rows' counts are summed.
+    """
+    found: List[Tuple[int, int]] = []
+    swaps: List[Event] = []
+    acts: Dict[Tuple[int, int], int] = {}
+    for e in trace.events:
+        if e.kind in ("swap", "placeback"):
+            swaps.append(e)
+        elif e.kind == "io":
+            acts[(e.bank, e.a)] = e.phys
+        elif e.kind == "end":
+            if len(swaps) == 1:
+                x = acts.get((swaps[0].bank, swaps[0].a), 0)
+                y = acts.get((swaps[0].bank, swaps[0].b), 0)
+                found.append((x, y))
+            swaps.clear()
+            acts.clear()
+    return found
