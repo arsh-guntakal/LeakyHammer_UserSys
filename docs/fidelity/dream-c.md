@@ -131,7 +131,30 @@ statement that the limit raises the tolerated threshold (by at most 75). With sh
 4 the four DRFMabs of a round stall the rank for 1.6 us and activations that arrive meanwhile add to the
 count, up to 431. This hammer is not the paper's adversary: it does not time its
 activations to the moment a table entry resets, so the doubling a reset allows (the
-reason for T_RH / 2) is exercised only as far as a run of this length happens to hit it.
+reason for T_RH / 2) is exercised only as far as a run happens to hit it.
+
+**Long runs, across refresh windows.** The same hammer for 900,000 accesses
+(112 to 122 ms of simulated time, three and a half tREFW, so every table entry is
+reset several times) gives:
+
+| Configuration | T_RH (2 x T_TH) | Rows hammered | Most activations of one row, unmitigated |
+|---|---|---|---|
+| T_TH 40, sharing 1 | 80 | 8, 64 | 80 |
+| | | 1 | 106 |
+| T_TH 40, entries reset every 1 ms | 80 | 1, 8 | 120, 80 |
+| T_TH 62, sharing 1 | 124 | 2, 32 | 124, 118 |
+| T_TH 250, sharing 4 | 500 | 2, 32 | 500, 480 |
+
+With many rows the worst row reaches **exactly T_RH**, and never more: the
+case the paper's T_RH / 2 rule is for, where a reset lands in the middle of a count
+and the row gets T_TH before it and T_TH after it. Over a short run (60,000
+accesses) the same hammer stopped at T_TH + 1. A single hammered row goes past
+T_RH (106 against 80, and 120 against 80 with entries resetting every
+millisecond), because the rate limit skips every second round for a group that is
+hit again within two tREFI (22,497 skipped rounds in the run); the paper says the
+limit raises the tolerated threshold by at most 75, and 106 - 80 and 120 - 80 are
+26 and 40. The rule "no row reaches more than T_RH" therefore holds with the limit
+off and holds up to the paper's own allowance with it on.
 
 ## Measured effect of the fixes
 
