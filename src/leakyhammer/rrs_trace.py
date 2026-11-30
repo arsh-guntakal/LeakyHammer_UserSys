@@ -163,8 +163,9 @@ def check_trace(trace: RrsTrace) -> TraceCheck:
     threshold; a new swap's destination is a row of the bank that the tracker
     and the table do not hold; every table change matches a swap just issued
     (or removes a pair the table holds); the table never exceeds its capacity;
-    the tracker clears at every epoch boundary; the swaps move at least the
-    bursts of four row transfers each.
+    after the pair of a hot row is undone it is the hot row's home that is
+    swapped on; the tracker clears at every epoch boundary; the swaps move at
+    least the bursts of four row transfers each.
     """
     result = TraceCheck()
     capacity = trace.number("hrt_entries")
@@ -178,6 +179,8 @@ def check_trace(trace: RrsTrace) -> TraceCheck:
     spill: Dict[int, int] = {}
     rit: Dict[int, Dict[int, int]] = {}
     swaps_at: Dict[Tuple[int, int], List[Event]] = {}
+    trigger_row: Dict[Tuple[int, int], int] = {}
+    undone: Dict[Tuple[int, int], Tuple[int, int]] = {}
     swap_commands = 0
     swap_events = 0
 
@@ -212,6 +215,7 @@ def check_trace(trace: RrsTrace) -> TraceCheck:
                 spill[e.bank] = e.spill
             if count and count % threshold == 0:
                 swaps_at[(e.bank, e.clk)] = []
+                trigger_row[(e.bank, e.clk)] = row
         elif e.kind == "swap":
             src, dst = e.a, e.b
             if not (0 <= src < rows and 0 <= dst < rows) or src == dst:
@@ -226,8 +230,17 @@ def check_trace(trace: RrsTrace) -> TraceCheck:
                 swaps_at[(e.bank, e.clk)].append(e)
             if pairs.get(src) == dst:
                 result.unswaps += 1
+                undone[(e.bank, e.clk)] = (src, dst)
             else:
                 result.swaps += 1
+                hot = trigger_row.get((e.bank, e.clk), -1)
+                gone = undone.get((e.bank, e.clk))
+                if gone and hot in gone and src != (set(gone) - {hot}).pop():
+                    fail(
+                        f"clk {e.clk}: the pair {gone[0]}<->{gone[1]} of the "
+                        f"hot row {hot} was undone but row {src}, not its "
+                        f"partner, was swapped"
+                    )
                 if dst in table or dst in pairs:
                     fail(
                         f"clk {e.clk}: row {src} swapped with {dst}, which the "

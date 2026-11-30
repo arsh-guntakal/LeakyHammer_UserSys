@@ -275,10 +275,11 @@ class RRS : public IControllerPlugin, public Implementation {
                 s_num_reswaps++;
               } else {
                 // we need to unswap and reswap the row
-                // find a row to swap with
-                int dst_row = get_rand_row(flat_bank_id, row_id);
-                
-                
+                // The activated row holds the hot row's data. Undoing the pair
+                // puts the hot row back at its home, prev_swapped_row, and it is
+                // that row which moves on to a new random row.
+                int dst_row = get_rand_row(flat_bank_id, prev_swapped_row);
+
                 // unswap the pair
                 issue_swap(req_it, flat_bank_id, row_id, prev_swapped_row);
                 // remove the pair from the rit
@@ -287,9 +288,9 @@ class RRS : public IControllerPlugin, public Implementation {
                 s_num_unswaps++;
                 
                 // swap the pair
-                issue_swap(req_it, flat_bank_id, row_id, dst_row);
+                issue_swap(req_it, flat_bank_id, prev_swapped_row, dst_row);
                 // add the pair to the rit
-                rit_insert(flat_bank_id, row_id, dst_row);
+                rit_insert(flat_bank_id, prev_swapped_row, dst_row);
 
                 s_num_swaps++;
               }

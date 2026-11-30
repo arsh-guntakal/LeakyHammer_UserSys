@@ -187,3 +187,23 @@ def test_a_log_without_a_config_line_is_rejected(tmp_path: Path) -> None:
     log.write_text("nothing\n")
     with pytest.raises(ValueError, match="no RRS config line"):
         rrs_trace.parse_trace(log)
+
+
+@pytest.mark.unit
+def test_after_undoing_a_hot_rows_pair_its_home_is_swapped_on(
+    check: Callable,
+) -> None:
+    """Row 7 hot at 50 (pair 7<->50): undo it, then move row 7, not row 50."""
+    base = [
+        *GOOD,
+        "[Ramulator::RRS] RESET clk=1000",
+        act(50, 1, 1001),
+        act(50, 2, 1002),
+        act(50, 3, 1003),
+        swap(50, 7, 1003),
+        rit("REMOVE", 50, 7, 1003),
+    ]
+    right = [*base, swap(7, 60, 1003), rit("INSERT", 7, 60, 1003)]
+    wrong = [*base, swap(50, 60, 1003), rit("INSERT", 50, 60, 1003)]
+    assert check(right).violations == []
+    assert any("not its partner" in v for v in check(wrong).violations)

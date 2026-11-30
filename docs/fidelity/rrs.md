@@ -68,7 +68,7 @@ where a burst is 16 columns wide).
 | The table is updated when a swap finishes (Sec. 4.4). | When the swap that triggers it is decided. | Requests that arrive during the swap's microseconds already go to the new rows; no data is modelled, so only which row a probe activates differs. |
 | A lookup in the table adds 4 cycles to every access (Sec. 4.7). | None. | A performance cost only; not visible to the attack. |
 | Eviction chooses an unlocked tuple (Sec. 4.3). | The first unlocked tuple whose rows the tracker does not hold, in hash order; the plugin stops (`exit(1)`) if none exists. | Never reached by the attack. A configuration whose table is smaller than one epoch's locked pairs stops the run, which is how the first small test configurations failed. |
-| A re-swap of a tuple from a previous epoch is not described. | The pair is undone, then the row is swapped with a new random row. | Rare; counted as a swap and an unswap. |
+| A re-swap of a tuple from a previous epoch is not described. | The pair is undone, then the hot row (back at its home) is swapped with a new random row. The code first swapped the row the controller had activated, which after the undo held the other row's data: the innocent row moved and the hot row stayed home. | Rare (it needs a second epoch); counted as a swap and an unswap. |
 | Hardware CAT structures, conflict-free by construction (Sec. 6). | Ideal associative tables (`unordered_map`). | The same behavior; the cost is not modelled. |
 | DDR4, 16 banks, 128 K rows. | DDR5, 64 banks, 64 K rows. | W stays about 1.36 M (tRC 46.9 ns). |
 
