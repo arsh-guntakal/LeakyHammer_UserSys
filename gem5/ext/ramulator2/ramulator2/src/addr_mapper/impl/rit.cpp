@@ -95,6 +95,19 @@ void LinearMapperBase_with_rit::rit_unlock() {
   }
 }
 
+// sets one entry without its pair, for tables that are permutations (SRS)
+void LinearMapperBase_with_rit::rit_set(int flat_bank_id, int src_row, int dst_row, bool lock) {
+  RIT_entry entry;
+  entry.dst_row = dst_row;
+  entry.lock = lock;
+  m_row_indirection_table[flat_bank_id][src_row] = entry;
+}
+
+// removes one entry without its pair
+void LinearMapperBase_with_rit::rit_erase(int flat_bank_id, int src_row) {
+  m_row_indirection_table[flat_bank_id].erase(src_row);
+}
+
 // inserts the entry and its pair into the RIT
 void LinearMapperBase_with_rit::rit_insert_entry(int flat_bank_id, int src_row, int dst_row) {
   // insert the entry into the RIT

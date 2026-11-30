@@ -1,0 +1,91 @@
+# SRS: is it the paper's defense?
+
+SRS existed here only as a renamed copy of RRS (the `row-swap` branch's
+`srs.cpp` differed from `rrs.cpp` by 8 lines and still undid a swap before
+swapping again, the behavior SRS removes). This branch implements it from the
+paper and checks it. The defense is from *Scalable and Secure Row-Swap:
+Efficient and Safe Row Hammer Mitigation in Memory Systems* (Woo, Saileshwar
+and Nair, HPCA 2023). **The paper was read from arXiv 2212.12613v1 (December
+2022), not the IEEE camera-ready**, because the IEEE copy was not available;
+numbers may differ slightly in the published version.
+
+## Mechanism
+
+| Paper | Code | Evidence |
+|---|---|---|
+| RRS swaps a row with a random one of its bank each time its count reaches a multiple of T_S, using a Misra-Gries tracker per bank, reset every epoch (Sec. 2, 5). SRS keeps this. | `SrsCore::activate`: the tracker of RRS, a swap at each multiple of the threshold. | The replay rebuilds the tracker and compares every logged count and spillover: 0 differences over 3,370 activations (tracked config) and runs with a 6- and a 16-entry tracker (`test_every_logged_step_follows_the_specified_algorithm`); `test_a_swap_starts_at_every_multiple_of_the_threshold`. |
+| **Swap-only**: a row hit again is swapped with a new random row and the earlier swap is not undone; "RIT tuples have no fixed pairs", so the aggressor's original row is activated once, not once per round (Sec. 5). | `activate` makes one swap per trigger and never an unswap. | `test_a_row_hit_again_is_swapped_again_without_undoing_the_first`: one swap per trigger, none a place-back. In every simulator run most swaps move a row an earlier swap of the epoch had already moved (47 of 49 in the tracked run), with no undo (`test_a_row_hit_again_is_swapped_again_and_never_unswapped`). |
+| The table has a real half (a row to where it is) and a mirrored half (a place to the row there); a second swap of A, now at B, with C gives A at C, C at B, B at A (Fig. 9). | `SrsCore` keeps `real` and `mirror`; a swap trades the contents of two physical rows. | `test_the_papers_example_of_a_second_swap_makes_a_three_row_chain` checks exactly the paper's example; `test_the_table_stays_a_permutation_through_many_swaps` checks logical-to-physical and back is the identity for every row after hundreds of swaps. The replay checks that every table change the plugin makes equals the permutation the logged data movement produces. |
+| A lock bit is set on the entries a swap touches and cleared when the epoch ends; only previous-epoch (unlocked) entries are evicted (Sec. 5). | `Entry::lock`, `new_epoch()`. | `test_entries_a_swap_touches_are_locked_until_the_epoch_ends`; the replay flags a place-back of a row moved in the current epoch (`test_a_place_back_of_a_row_moved_this_epoch_is_reported`) and finds none. |
+| Eviction is lazy: periodically, one previous-epoch entry is put back, at a rate of the epoch divided by the number of entries (Sec. 6). | `lazy()`, called every `epoch / num_hrt_entries` (or `lazy_period_ns`); one unlocked entry per bank moves toward home. An eager place-back is the fallback when a swap finds no room. | `test_the_lazy_place_back_moves_one_previous_epoch_entry_per_bank_per_call`, `test_lazy_place_back_eventually_restores_every_row`, `test_a_swap_with_no_room_first_places_back_an_unlocked_entry`; in the short-epoch runs 95 and 185 place-backs happen, each on the lazy period and each of an unlocked row. |
+| The partner is a random row of the bank that nothing tracks (Sec. 4, as RRS). | `random_row`: in range, not the row, not tracked, not displaced. | `test_the_partner_is_never_the_row_itself_tracked_or_displaced`; the replay checks every logged partner. |
+| The tracker is reset every epoch (64 ms). | `m_clk % reset_period_clk`; the clock is a `long`. | 3 to 4 resets in the short-epoch runs, each on a multiple of the epoch. |
+| The table is the same size as RRS's, split in two equal halves (Sec. 5, Table IV). | `rit_entries` is real plus mirrored; the real half holds `rit_entries / 2` displaced rows. | `test_the_table_never_exceeds_its_capacity`; the replay checks the real half. |
+| A swap moves two rows through two row-sized buffers (4 row transfers). | `issue_swap`: reads of both rows, then writes to both, 64 bursts each, as priority requests that are not counted by the tracker. | 256 bursts per swap in every trace; measured stall below. |
+
+## Parameters
+
+| Parameter | Paper | This repository |
+|---|---|---|
+| T_S | T_RH / 6 = 800 at T_RH 4,800 (Scale-SRS: T_RH / 3) | 50 in `srs.yaml`; 40 and 50 in the `srs_threshold` sweep (the values RRS runs at) |
+| Tracker entries | ACTmax / T_S = 1.36 M / 800 = 1,700 | 27,307 at T_S 50 (the same rule); the plugin warns when a config is smaller |
+| Table entries | the size of RRS's: four per tracker entry | 109,228 at T_S 50 |
+| Epoch | 64 ms (the tracker's counters use two 32 ms halves) | 64 ms |
+| Place-back period | epoch / entries (e.g. 64 ms / 1,700) | `lazy_period_ns: 0`, which is epoch / `num_hrt_entries` |
+| Geometry | DDR4, 16 banks, 128 K rows, 8 KB rows | DDR5, 64 banks, 64 K rows |
+
+## Swap latency, measured
+
+The paper's model has a swap of 2.7 us and an unswap-swap of 5.4 us (USIMM).
+Here a swap is 256 bursts through the ordinary DRAM protocol; measured from the
+plugin's own log (the decision to the last burst, `SWAP-END`):
+
+| Swaps queued together | Episodes | Mean stall | Per swap |
+|---|---|---|---|
+| 1 | 559 | 2,040 ns | 2,040 ns |
+| 2 | 28 | 4,196 ns | 2,098 ns |
+
+This is shorter than the paper's 2.7 us because a DDR5 sub-channel row is half
+the size of the paper's DDR4 row (64 bursts of 64 B against 128).
+
+## Deviations
+
+| Paper | Here | Consequence |
+|---|---|---|
+| Per-row swap counters in a reserved part of DRAM, with a 19-bit epoch id (future-proofing, Sec. 7). | Not modelled. | The tracker alone triggers swaps; the counters matter for the paper's security argument at very low thresholds. |
+| Scale-SRS: a row whose swap count passes 3 T_S is pinned in the last-level cache. | Not modelled (it is an LLC feature, not a memory-controller plugin). | The comparison with Scale-SRS is not made. |
+| Swap and place-back buffers: 1 KB swap buffer, 8 KB place-back buffer per bank. | The data movement goes through the controller's priority queue. | A place-back costs a swap's traffic; the buffers' size is not modelled. |
+| Place-back handles a chain through the place-back buffer, in one operation. | One place-back is a swap of two physical rows: the row goes home and the row that was at its home takes its place. | A chain shrinks by at least one entry per place-back and may take several epochs to disappear. |
+| The tracker may be Hydra. | Misra-Gries only. | The paper's mitigation is independent of the tracker. |
+| The table is updated when the swap finishes. | When it is decided. | As for RRS: only which row a probe opens in the microseconds of the swap. |
+| Latent activations: each swap activates the aggressor's original row once (Sec. 5), and the paper counts them in its security model. | Swap traffic is tagged and not counted by the tracker, and its activations are not tallied per row. | The latent-activation count (1 for SRS against 2N + 1 for RRS) is the paper's analytic result; it is not measured here. |
+| DDR4 and USIMM. | DDR5 and Ramulator2. | See the geometry row. |
+
+## Does the attack work?
+
+SWEEP_TABLE
+
+## What is not shown
+
+- **The security result** (time to break above 2 years at T_RH 4,800, against
+  4 hours for RRS) and its analytic model (Eq. 1 to 11).
+- **Performance** (Fig. 12; the paper's 0.7% Scale-SRS slowdown).
+- **Latent activations**, as above.
+- **Mutation testing of the simulator-level tests.** The replay is exercised on
+  synthetic good and bad logs (`tests/test_srs_trace.py`).
+
+## Reproducing
+
+```
+uv run pytest tests/test_srs_core.py tests/test_srs_trace.py   # 24 tests, seconds
+uv run pytest tests/test_srs.py                                # 3 simulator runs, ~25 s
+uv run python -m leakyhammer.experiments.noise_sweep.run --config srs_threshold -j 32
+```
+
+SRS has no attack of its own: `defenses.py` runs RRS's programs under it
+(`attack_dir="rrs"`). The traced runs are the proof of concept with `debug` on:
+the tracked configuration, and two with a low threshold, a small tracker and
+short epochs and place-back periods. The simulator's output and the guest's
+share one stream, so a log line is occasionally cut in half; the replay treats a
+missing line as a missing line, and the tests compare counts with the plugin's
+own stats (`srs_num_swaps`, `srs_num_placebacks`).

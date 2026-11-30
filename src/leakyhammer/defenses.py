@@ -147,6 +147,19 @@ DEFENSES: Dict[str, Defense] = {
             plugin_impl="RRS",
             poc_message="MICRO",
         ),
+        # SRS has no attack of its own; it runs RRS's programs, which hammer two
+        # rows of one bank until the defense swaps them.
+        Defense(
+            name="srs",
+            config_file="srs.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 aa",
+            plugin_impl="SRS",
+            poc_message="MICRO",
+            attack_dir="rrs",
+            legacy_stem="rrs",
+        ),
     )
 }
 """All defenses, keyed by name."""
