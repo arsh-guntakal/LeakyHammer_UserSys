@@ -66,7 +66,36 @@ the size of the paper's DDR4 row (64 bursts of 64 B against 128).
 
 ## Does the attack work?
 
-SWEEP_TABLE
+The noise sweep (`srs_threshold`: four data patterns of 100 bytes, baseline and
+three noise rates), run with RRS's receiver unchanged:
+
+| T_S | Baseline BER | Baseline capacity | Noise BER | Noise capacity |
+|---|---|---|---|---|
+| 40 | 0.5000 | 0.0 Kbps | 0.5000 | 0.0 Kbps |
+| 50 | 0.5000 | 0.0 Kbps | 0.5000 | 0.0 Kbps |
+
+**This is not a closed channel.** A BER of exactly 0.5 in every cell is the
+receiver's decoder never firing. The RRS receiver counts only latencies above a
+3,000 ns floor (`RRS_SWAP_CAP_NS`), and SRS's swaps are always single: each
+stalls the channel for about 2,040 ns (above), under the floor. RRS passes it
+because its re-swaps queue two or three swaps together (4 to 6 us). The
+check the project asks for before believing a closed channel: with the floor
+lowered to 1,500 ns (a temporary edit of the constant, reverted; the sender
+and receiver otherwise unchanged), no noise, T_S 50:
+
+| Pattern | BER |
+|---|---|
+| 0x00 | 0.000 |
+| 0x55 | 0.244 |
+| 0xAA | 0.244 |
+| 0xFF | 0.096 |
+
+The mean BER is 0.146, a capacity of 19.5 Kbps of a raw 48.77, so the
+channel exists and a swap-only defense still leaks through its stall. The
+receiver would need a floor calibrated to SRS. For comparison, RRS under its
+own receiver at T_S 50 is 23.6 Kbps without noise (`docs/fidelity/rrs.md`).
+The numbers here are four trials per cell and one threshold; the lowered-floor
+runs are not a tracked configuration.
 
 ## What is not shown
 
