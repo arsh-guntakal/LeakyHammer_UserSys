@@ -39,6 +39,7 @@
 #include "dram_controller/controller.h"
 #include "dram_controller/plugin.h"
 #include "dram_controller/impl/plugin/dream_r_core.h"
+#include "dram_controller/impl/plugin/rh_audit.h"
 
 namespace Ramulator {
 
@@ -56,6 +57,8 @@ class DREAMR : public IControllerPlugin, public Implementation {
     std::unique_ptr<DreamRCore> m_core;
     bool m_is_debug = false;
 
+    std::unique_ptr<RhAudit> m_audit;
+    int m_DRFMsb_cmd_id = -1;
     int m_DRFMsb_req_id = -1;
     int m_rank_level = -1;
     int m_bg_level   = -1;
@@ -73,6 +76,11 @@ class DREAMR : public IControllerPlugin, public Implementation {
     size_t s_window_rounds  = 0;
     size_t s_sample_rounds  = 0;
     size_t s_rmaq_skips     = 0;
+    // An audit independent of the tracker: the most activations a row received
+    // between mitigations of it (a DRFMsb mitigates each bank's DAR row).
+    size_t s_audit_max_row    = 0;
+    size_t s_audit_max_victim = 0;
+    size_t s_audit_at_mitigation = 0;
 
   public:
     void init() override {
@@ -111,6 +119,7 @@ class DREAMR : public IControllerPlugin, public Implementation {
             "DREAMR needs a DRAM impl with DRFMsb. Use DDR5-VRR.");
       }
       m_DRFMsb_req_id = m_dram->m_requests("same-bank-directed-rfm");
+      m_DRFMsb_cmd_id = m_dram->m_commands("DRFMsb");
 
       m_rank_level = m_dram->m_levels("rank");
       m_bg_level   = m_dram->m_levels("bankgroup");
@@ -133,6 +142,11 @@ class DREAMR : public IControllerPlugin, public Implementation {
       register_stat(s_window_rounds).name("dream_r_window_rounds");
       register_stat(s_sample_rounds).name("dream_r_sample_rounds");
       register_stat(s_rmaq_skips).name("dream_r_rmaq_skips");
+      register_stat(s_audit_max_row).name("dream_r_audit_max_row");
+      register_stat(s_audit_max_victim).name("dream_r_audit_max_victim");
+      register_stat(s_audit_at_mitigation).name("dream_r_audit_at_mitigation");
+      m_audit = std::make_unique<RhAudit>(m_cfg.ranks * m_cfg.bank_groups
+                                          * m_cfg.banks_per_group);
 
       if (m_is_debug) {
         std::cout << "[Ramulator::DREAMR] config: tracker="
@@ -155,6 +169,20 @@ class DREAMR : public IControllerPlugin, public Implementation {
       m_clk++;
       if (!request_found) return;
 
+      // A DRFMsb, as it issues to a bank, mitigates the row in that bank's DAR
+      // (carried in the request when the round was decided).
+      if (req_it->command == m_DRFMsb_cmd_id) {
+        int rank = req_it->addr_vec[m_rank_level];
+        int bank = req_it->addr_vec[m_bg_level] * m_cfg.banks_per_group
+                   + req_it->addr_vec[m_bank_level];
+        if (req_it->scratchpad[0] >= 0) {
+          m_audit->mitigate(rank * m_cfg.bank_groups * m_cfg.banks_per_group + bank,
+                            req_it->scratchpad[0]);
+          s_audit_at_mitigation = m_audit->max_row_at_mitigation();
+        }
+        return;
+      }
+
       // Only row-opening commands at row scope (ACT) are counted.
       if (!(m_dram->m_command_meta(req_it->command).is_opening
             && m_dram->m_command_scopes(req_it->command) == m_row_level)) {
@@ -168,6 +196,9 @@ class DREAMR : public IControllerPlugin, public Implementation {
 
       auto out = m_core->activate(rank, bank, row, m_clk);
       s_num_acts++;
+      m_audit->activate(rank * m_cfg.bank_groups * m_cfg.banks_per_group + bank, row);
+      s_audit_max_row = m_audit->max_row();
+      s_audit_max_victim = m_audit->max_victim();
       if (m_is_debug) {
         std::cout << "[Ramulator::DREAMR] ACT rank=" << rank << " bank=" << bank
                   << " row=" << row << " clk=" << m_clk << std::endl;
@@ -199,6 +230,7 @@ class DREAMR : public IControllerPlugin, public Implementation {
           av[m_bg_level]   = bg;
           av[m_bank_level] = d.group;
           Request drfm_req(av, m_DRFMsb_req_id);
+          drfm_req.scratchpad[0] = d.rows[bg].second;
           if (!m_ctrl->priority_send(drfm_req)) {
             throw std::runtime_error("DREAMR: could not queue a DRFMsb");
           }

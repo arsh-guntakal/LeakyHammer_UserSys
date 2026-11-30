@@ -160,6 +160,16 @@ DEFENSES: Dict[str, Defense] = {
             plugin_impl="RRS",
             poc_message="MICRO",
         ),
+        # Not a defense: the worst-case hammering program that audits the others
+        # (attacks/audit); the configuration is a placeholder.
+        Defense(
+            name="audit",
+            config_file="prac.yaml",
+            txn_period_ns=20000,
+            noise_rates=(),
+            poc_options="16 20000 1",
+            roles=("poc_sender", "poc_receiver"),
+        ),
     )
 }
 """All defenses, keyed by name."""

@@ -54,6 +54,9 @@ class DreamRCore {
       int    group;
       int    valid_dars;  // banks of the group that had a row in the DAR
       Reason reason;
+      // The row each bank of the group had in its DAR (-1: none), by bank
+      // within the rank, in the order of members(group).
+      std::vector<std::pair<int, int>> rows;
     };
 
     // What one activation did. "sampled" is set when its row entered a DAR
@@ -164,13 +167,15 @@ class DreamRCore {
     // becomes invalid, and ATM stops watching its row.
     void fire(int rank, int group, Reason reason, Outcome& out) {
       int valid = 0;
+      std::vector<std::pair<int, int>> rows;
       for (int m : members(group)) {
         Bank& bank = m_bank[rank][m];
         if (bank.dar_valid) valid++;
+        rows.push_back({m, bank.dar_valid ? bank.dar_row : -1});
         bank.dar_valid = false;
         bank.atm = 0;
       }
-      out.drfm.push_back({rank, group, valid, reason});
+      out.drfm.push_back({rank, group, valid, reason, rows});
     }
 
     void fill_dar(int rank, int bank, int row, long clk) {
