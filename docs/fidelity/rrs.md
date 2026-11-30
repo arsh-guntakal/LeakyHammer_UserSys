@@ -69,10 +69,16 @@ where a burst is 16 columns wide).
 | A lookup in the table adds 4 cycles to every access (Sec. 4.7). | None. | A performance cost only; not visible to the attack. |
 | Eviction chooses an unlocked tuple (Sec. 4.3). | The first unlocked tuple whose rows the tracker does not hold, in hash order; the plugin stops (`exit(1)`) if none exists. | Never reached by the attack. A configuration whose table is smaller than one epoch's locked pairs stops the run, which is how the first small test configurations failed. |
 | A re-swap of a tuple from a previous epoch is not described. | The pair is undone, then the hot row (back at its home) is swapped with a new random row. The code first swapped the row the controller had activated, which after the undo held the other row's data: the innocent row moved and the hot row stayed home. | Rare (it needs a second epoch); counted as a swap and an unswap. |
+| The tuple <X,Y> becomes <X,A> and <Y,B> in a re-swap (Sec. 4.4). | The plugin swaps X with A and Y with B and installs those tuples. | The swaps move four rows (a 4-cycle), which a table of symmetric pairs describes only approximately; no data is modelled, so only which row a probe opens differs. |
+| A table or queue that is too small is a sizing error. | Several paths stop the run (`exit(1)`): a priority queue that cannot hold a swap, no unlocked pair to evict, a table overflow. | A configuration smaller than the rule above fails loudly. |
 | Hardware CAT structures, conflict-free by construction (Sec. 6). | Ideal associative tables (`unordered_map`). | The same behavior; the cost is not modelled. |
 | DDR4, 16 banks, 128 K rows. | DDR5, 64 banks, 64 K rows. | W stays about 1.36 M (tRC 46.9 ns). |
 
 ## Does the attack still work?
+
+The sweep below ran before the previous-epoch re-swap was corrected (last row
+of the deviations table); that path needs a second epoch, which a 64 ms epoch
+and a sub-millisecond message never reach, so its numbers do not change.
 
 The noise sweep (`rrs_threshold`: four data patterns of 100 bytes; "noise" is
 the mean over three noise rates) with the plugin as it was and as it is now.
