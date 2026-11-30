@@ -109,12 +109,13 @@ that may be tracked or displaced, swapped rows not locked, an epoch that does no
 a place-back that takes locked rows, a swap that moves only one row, no room check, a
 tracker that counts the physical row, a spillover that never grows or replaces the wrong
 entry, a lazy place-back that skips the last bank) and requires
-`tests/test_srs_core.py` to fail on each. The first run killed 6 of 14. The
-survivors were a swap that must follow the hot row, the partner exclusions and the
-tracker's key (all three needed tests that follow one row through its swaps), and a
-duplicate erase that did nothing, which was removed. Two mutants change nothing and
-are not listed (the partner differing from the row, which the other exclusions already
-guarantee). All 12 are killed.
+`tests/test_srs_core.py` to fail on each. The first run killed 8 of 14. The
+six survivors were a swap that must follow the hot row, the three partner exclusions
+and the tracker's key (these needed tests that follow one row through its swaps and
+a tiny bank where an excluded row is likely to be drawn), and a duplicate erase that
+did nothing, which was removed. One more change is not listed because it changes
+nothing: dropping the partner-differs-from-the-row test, which the other exclusions
+already guarantee. All 12 listed mutants are killed.
 
 ## What is not shown
 
@@ -122,8 +123,9 @@ guarantee). All 12 are killed.
   4 hours for RRS) and its analytic model (Eq. 1 to 11).
 - **Performance** (Fig. 12; the paper's 0.7% Scale-SRS slowdown).
 - **Latent activations**, as above.
-- **Mutation testing of the simulator-level tests.** The replay is exercised on
-  synthetic good and bad logs (`tests/test_srs_trace.py`).
+- **Mutation testing of the plugin and the simulator-level replay.** The core is
+  mutation-tested (above); the replay is exercised on synthetic good and bad logs
+  (`tests/test_srs_trace.py`).
 
 ## Reproducing
 
