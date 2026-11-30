@@ -122,7 +122,11 @@ and the tracker's key (these needed tests that follow one row through its swaps 
 a tiny bank where an excluded row is likely to be drawn), and a duplicate erase that
 did nothing, which was removed. One more change is not listed because it changes
 nothing: dropping the partner-differs-from-the-row test, which the other exclusions
-already guarantee. All 12 listed mutants are killed.
+already guarantee. All 12 listed mutants are killed. The plugin's adapter has its own list
+(`tests/mutants/srs.yaml`, built into the simulator one at a time: the mapper's table
+not mirrored on insert or on removal, an epoch that does not clear the tracker, rows of
+twice the bursts, swap data to the wrong rows or bank, the tracker's key logged wrongly);
+all 7 are killed.
 
 ## What is not shown
 
