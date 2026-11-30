@@ -71,35 +71,35 @@ spaced 16 clocks (10 ns) by the DDR5-3200AN timing, twice a read burst: 128 read
 ## Does the attack work?
 
 The noise sweep (`srs_threshold`: four data patterns of 100 bytes, baseline and
-three noise rates), run with RRS's receiver unchanged:
+three noise rates), run with RRS's receiver unchanged, gives BER exactly 0.5000 in
+every cell at T_S 40 and 50. **That is not a closed channel**: the RRS receiver
+counts only latencies above a 3,000 ns floor, and SRS's swaps are always single,
+each stalling the channel for about 2,040 ns, under the floor. RRS passes it
+because its re-swaps queue two or three swaps together (4 to 6 us). The check the
+project asks for before believing a closed channel is to look at what the decoder
+can see, and with the floor lowered to 1,500 ns it sees a channel.
 
-| T_S | Baseline BER | Baseline capacity | Noise BER | Noise capacity |
-|---|---|---|---|---|
-| 40 | 0.5000 | 0.0 Kbps | 0.5000 | 0.0 Kbps |
-| 50 | 0.5000 | 0.0 Kbps | 0.5000 | 0.0 Kbps |
+`srs_low` is that receiver as a tracked attack variant (the floor is a build
+constant, `RRS_SWAP_CAP_NS=1500`; the sender and everything else are the same).
+`srs_low_threshold` (four patterns, baseline and three noise rates) and eight more
+patterns (0x0F, 0xF0, 0x33, 0xCC, 0x01, 0x80, 0x7E, 0x81) at T_S 50:
 
-**This is not a closed channel.** A BER of exactly 0.5 in every cell is the
-receiver's decoder never firing. The RRS receiver counts only latencies above a
-3,000 ns floor (`RRS_SWAP_CAP_NS`), and SRS's swaps are always single: each
-stalls the channel for about 2,040 ns (above), under the floor. RRS passes it
-because its re-swaps queue two or three swaps together (4 to 6 us). The
-check the project asks for before believing a closed channel: with the floor
-lowered to 1,500 ns (a temporary edit of the constant, reverted; the sender
-and receiver otherwise unchanged), no noise, T_S 50:
+| T_S | Patterns | Baseline BER | Baseline capacity | Noise BER | Noise capacity |
+|---|---|---|---|---|---|
+| 40 | 4 | 0.212 | 12.4 Kbps | 0.223 | 11.4 Kbps |
+| 50 | 4 | 0.146 | 19.5 Kbps | 0.169 | 16.7 Kbps |
+| 50 | 8 more | 0.133 | 21.2 Kbps | 0.137 | 20.7 Kbps |
+| 50 | all 12 | 0.137 | 20.6 Kbps | 0.147 | 19.4 Kbps |
 
-| Pattern | BER |
-|---|---|
-| 0x00 | 0.000 |
-| 0x55 | 0.244 |
-| 0xAA | 0.244 |
-| 0xFF | 0.096 |
-
-The mean BER is 0.146, a capacity of 19.5 Kbps of a raw 48.77, so the
-channel exists and a swap-only defense still leaks through its stall. The
-receiver would need a floor calibrated to SRS. For comparison, RRS under its
-own receiver at T_S 50 is 23.6 Kbps without noise (`docs/fidelity/rrs.md`).
-The numbers here are four trials per cell and one threshold; the lowered-floor
-runs are not a tracked configuration.
+The channel is the same size with and without noise, and it is open for every
+pattern (the four-pattern BERs at T_S 50 are 0.000 for 0x00, 0.244 for 0x55 and
+0xAA, and 0.096 for 0xFF). For comparison, RRS under its own receiver at T_S 50
+over the same twelve patterns is 12.8 Kbps without noise and 5.1 Kbps with
+(`docs/fidelity/rrs.md`): a swap-only defense leaks more through its stall than the
+swap-unswap design does, to a receiver built for it. (Rates are capacity of a raw
+48.7 Kbps; "noise" is the mean over three noise rates; the lowered-floor receiver
+is a different attack from the one the report used, so these are not comparable
+with the report's RRS row.)
 
 ## Do the tests notice a broken core?
 
