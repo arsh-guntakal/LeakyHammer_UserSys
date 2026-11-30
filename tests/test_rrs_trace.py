@@ -215,3 +215,14 @@ def test_after_undoing_a_hot_rows_pair_its_home_is_swapped_on(
     wrong = [*base, swap(50, 60, 1003), rit("INSERT", 50, 60, 1003)]
     assert check(right).violations == []
     assert any("not its partner" in v for v in check(wrong).violations)
+
+
+@pytest.mark.unit
+def test_the_tracker_must_count_the_row_the_program_addressed(
+    check: Callable,
+) -> None:
+    """With 7 and 50 swapped, physical row 50 serves program row 7."""
+    right = [*GOOD, act(7, 4, 5, phys=50)]
+    assert check(right).violations == []
+    wrong = [*GOOD, act(50, 1, 5, phys=50)]
+    assert any("tracker counted row 50" in v for v in check(wrong).violations)

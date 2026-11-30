@@ -70,7 +70,7 @@ def test_every_logged_step_follows_the_specified_algorithm(
     assert check.acts > 1000
     assert check.swaps > 0
     # A line cut in half by guest output is lost, never rewritten.
-    assert check.desyncs <= 0.01 * check.acts
+    assert check.desyncs <= 3
 
 
 @pytest.mark.integration

@@ -197,6 +197,12 @@ def check_trace(trace: RrsTrace) -> TraceCheck:
         if e.kind == "act":
             result.acts += 1
             row, count = e.a, e.b
+            program_row = pairs.get(e.phys, e.phys)
+            if row != program_row:
+                fail(
+                    f"clk {e.clk}: tracker counted row {row}; the table says "
+                    f"physical row {e.phys} serves row {program_row}"
+                )
             if row in table:
                 table[row] += 1
             elif len(table) < capacity:
