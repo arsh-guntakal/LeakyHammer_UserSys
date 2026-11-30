@@ -687,7 +687,13 @@ class DDR5VRR : public IDRAM, public Implementation {
       // Same-Bank Preqs.
       m_preqs[m_levels["rank"]][m_commands["REFsb"]]  = Lambdas::Preq::Rank::RequireSameBanksClosed<DDR5VRR>;
       m_preqs[m_levels["rank"]][m_commands["RFMsb"]]  = Lambdas::Preq::Rank::RequireSameBanksClosed<DDR5VRR>;
-      m_preqs[m_levels["rank"]][m_commands["DRFMsb"]] = Lambdas::Preq::Rank::RequireSameBanksClosed<DDR5VRR>;
+
+      // A DRFMsb covers the banks with one index in every bank group. Here it
+      // is a per-bank command (the controller sends one per bank group): the
+      // rank-level same-bank prerequisite waited for the banks of all groups
+      // to close, but its PREsb closed only the addressed group's bank, so a
+      // row left open in another group stalled the priority queue for good.
+      m_preqs[m_levels["bank"]][m_commands["DRFMsb"]] = Lambdas::Preq::Bank::RequireBankClosed<DDR5VRR>;
 
       // Bank Preqs
       m_preqs[m_levels["bank"]][m_commands["RD"]] = Lambdas::Preq::Bank::RequireRowOpen<DDR5VRR>;

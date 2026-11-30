@@ -138,6 +138,19 @@ DEFENSES: Dict[str, Defense] = {
             attack_dir="legacy/rfm_prerevert",
             legacy_stem="rfm",
         ),
+        # DREAM-R has no attack of its own; it runs the RFM attack's programs
+        # as a workload that hammers one bank.
+        Defense(
+            name="dream_r",
+            config_file="dream_r.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 aa",
+            plugin_impl="DREAMR",
+            poc_message="MICRO",
+            attack_dir="rfm",
+            legacy_stem="rfm",
+        ),
         Defense(
             name="rrs",
             config_file="rrs.yaml",
@@ -146,6 +159,16 @@ DEFENSES: Dict[str, Defense] = {
             poc_options="20000 5 aa",
             plugin_impl="RRS",
             poc_message="MICRO",
+        ),
+        # Not a defense: the worst-case hammering program that audits the others
+        # (attacks/audit); the configuration is a placeholder.
+        Defense(
+            name="audit",
+            config_file="prac.yaml",
+            txn_period_ns=20000,
+            noise_rates=(),
+            poc_options="16 20000 1",
+            roles=("poc_sender", "poc_receiver"),
         ),
     )
 }
