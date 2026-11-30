@@ -201,6 +201,44 @@ DEFENSES: Dict[str, Defense] = {
                 "DREAM_DRFMAB_UPPER_NS=3800",
             ),
         ),
+        # dream_k4 with a window of 100 us instead of 20 us: at sharing 4 only a
+        # round or two fits in 20 us, which refresh spikes drown; rounds and
+        # refreshes both grow with the window, but their counts separate.
+        Defense(
+            name="dream_k4_w100",
+            config_file="dream.yaml",
+            txn_period_ns=100000,
+            noise_rates=_RFM_NOISE,
+            poc_options="100000 5 0x00 UTECE",
+            plugin_impl="DREAM",
+            poc_message="UTECE",
+            attack_dir="dream",
+            legacy_stem="dream",
+            defines=(
+                "DREAM_DCT_ENTRIES=16384",
+                "DREAM_PROBE_ROWS=4096",
+                "DREAM_DRFMAB_UPPER_NS=2200",
+            ),
+        ),
+        # dream_k8 with a window of 100 us instead of 20 us: at sharing 8 only a
+        # round or two fits in 20 us, which refresh spikes drown; rounds and
+        # refreshes both grow with the window, but their counts separate.
+        Defense(
+            name="dream_k8_w100",
+            config_file="dream.yaml",
+            txn_period_ns=100000,
+            noise_rates=_RFM_NOISE,
+            poc_options="100000 5 0x00 UTECE",
+            plugin_impl="DREAM",
+            poc_message="UTECE",
+            attack_dir="dream",
+            legacy_stem="dream",
+            defines=(
+                "DREAM_DCT_ENTRIES=8192",
+                "DREAM_PROBE_ROWS=2048",
+                "DREAM_DRFMAB_UPPER_NS=3800",
+            ),
+        ),
         # Not a defense: the worst-case hammering program that audits the others
         # (attacks/audit); the configuration is a placeholder.
         Defense(
