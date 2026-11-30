@@ -185,10 +185,13 @@ class SRS : public IControllerPlugin, public Implementation {
 
       int bank = flat_bank(req_it->addr_vec);
       int row = req_it->addr_vec[m_row_level];
+      // Read before the call: a triggered activation swaps the row away.
+      int logical = m_core->logical_of(bank, row);
       auto res = m_core->activate(bank, row);
       s_num_acts++;
       if (m_is_debug) {
-        std::cout << "[Ramulator::SRS] ACT bank=" << bank << " row=" << row
+        std::cout << "[Ramulator::SRS] ACT bank=" << bank
+                  << " row=" << logical << " phys=" << row
                   << " count=" << res.count << " spill=" << res.spill
                   << " clk=" << m_clk << std::endl;
       }

@@ -13,10 +13,18 @@ CONFIG = (
 )
 
 
-def act(row: int, count: int, clk: int, spill: int = 0, bank: int = 0) -> str:
-    """Returns an activation line."""
+def act(
+    row: int,
+    count: int,
+    clk: int,
+    spill: int = 0,
+    bank: int = 0,
+    phys: int = -1,
+) -> str:
+    """Returns an activation line; "phys" is the row opened, default "row"."""
     return (
-        f"[Ramulator::SRS] ACT bank={bank} row={row} count={count} "
+        f"[Ramulator::SRS] ACT bank={bank} row={row} "
+        f"phys={row if phys < 0 else phys} count={count} "
         f"spill={spill} clk={clk}"
     )
 
@@ -97,9 +105,9 @@ def test_a_second_swap_of_the_moved_row_is_a_chain_not_an_undo(
     """Row 7 lives at 50; swapping 50 with 60 moves it on, a chain."""
     log = [
         *GOOD,
-        act(50, 1, 5),
-        act(50, 2, 6),
-        act(50, 3, 7),
+        act(7, 4, 5, phys=50),
+        act(7, 5, 6, phys=50),
+        act(7, 6, 7, phys=50),
         swap(50, 60, 7),
         table(7, 60, 7),
         table(60, 50, 7),

@@ -98,17 +98,20 @@ class SrsCore {
     int tracked(int bank) const { return (int) m_bank[bank].hrt.size(); }
     int capacity() const { return m_cfg.rit_entries / 2; }
 
-    // Counts one activation of a physical row. At a multiple of the threshold
-    // the row is swapped with a random one, once (never undoing an earlier
+    // Counts one activation of a physical row, for the logical row that lives
+    // there. At a multiple of the threshold the row is swapped with a random one, once (never undoing an earlier
     // swap), after placing back an entry if the table has no room.
     Result activate(int bank, int row) {
       Result res;
       Bank& b = m_bank[bank];
-      auto it = b.hrt.find(row);
+      // The tracker counts the row the program addressed, not the row the
+      // table sent the activation to, so a row keeps its count when it moves.
+      int logical = logical_of(bank, row);
+      auto it = b.hrt.find(logical);
       if (it != b.hrt.end()) {
         it->second++;
       } else if ((int) b.hrt.size() < m_cfg.hrt_entries) {
-        b.hrt[row] = 1;
+        b.hrt[logical] = 1;
       } else {
         int victim = -1;
         for (const auto& e : b.hrt) {
@@ -116,14 +119,14 @@ class SrsCore {
         }
         if (victim >= 0) {
           b.hrt.erase(victim);
-          b.hrt[row] = b.spill + 1;
+          b.hrt[logical] = b.spill + 1;
         } else {
           b.spill++;
           res.spill = b.spill;
           return res;
         }
       }
-      res.count = b.hrt[row];
+      res.count = b.hrt[logical];
       res.spill = b.spill;
       if (res.count % m_cfg.threshold != 0) return res;
 
