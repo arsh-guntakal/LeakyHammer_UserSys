@@ -39,6 +39,7 @@ class Defense:
       "attacks/common/" (see "legacy/").
     - legacy_stem (str | None): the defense's name in the original artifact's
       file names, when that differs from "name".
+    - defines (tuple[str, ...]): "NAME=VALUE" macros its programs compile with.
     """
 
     name: str
@@ -51,6 +52,7 @@ class Defense:
     roles: Tuple[str, ...] = ALL_ROLES
     attack_dir: Optional[str] = None
     legacy_stem: Optional[str] = None
+    defines: Tuple[str, ...] = ()
 
     @property
     def source_dir(self: "Defense") -> Path:
@@ -159,6 +161,21 @@ DEFENSES: Dict[str, Defense] = {
             poc_message="MICRO",
             attack_dir="rrs",
             legacy_stem="rrs",
+        ),
+        # SRS with a receiver that accepts the 2 us stall of a single swap (the
+        # RRS receiver ignores anything under 3 us, and SRS never queues swaps
+        # together, so it cannot see SRS at all).
+        Defense(
+            name="srs_low",
+            config_file="srs.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 aa",
+            plugin_impl="SRS",
+            poc_message="MICRO",
+            attack_dir="rrs",
+            legacy_stem="rrs",
+            defines=("RRS_SWAP_CAP_NS=1500",),
         ),
     )
 }

@@ -69,7 +69,9 @@
 #define DREAM_TXN_PERIOD      50000   // Window size (ns); only consulted as a default — actual matrix value is in run_config.py
 
 // RRS todo
+#ifndef RRS_SWAP_CAP_NS
 #define RRS_SWAP_CAP_NS 3000
+#endif
 #define RRS_PERIODIC_CAP_NS 500000
 #define RRS_ASSERT_THRESH 1
 
