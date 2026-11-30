@@ -71,6 +71,35 @@ At T_TH 40 a row hammered to the threshold triggers a mitigation by itself, so
 the channel does not depend on knowing the masks; the masks only let two rows
 share a counter and fill it faster. At T_TH 250 the shared counter matters.
 
+## Does the defense hold? A worst-case hammer, audited
+
+The paper's guarantee is that no row receives T_RH activations unmitigated, with
+T_TH = T_RH / 2 so that a table reset in the middle of a count is safe. The model
+has no bit flips, but the plugin keeps an independent count of the activations each
+row received since a DRFMab last mitigated it (`rh_audit.h`; a round names the gang it
+mitigates, and the auditor resets exactly those rows when the DRFMab issues). A
+program that hammers N rows of one bank round-robin as fast as it can
+(`attacks/audit`, 60,000 accesses, 120,000 activations with the second core) gives:
+
+| Configuration | T_RH (2 x T_TH) | Rows hammered | Most activations of one row, unmitigated |
+|---|---|---|---|
+| T_TH 40, sharing 1 | 80 | 1 | 80 |
+| | | 2 to 1,024 | 41 |
+| T_TH 62, sharing 1 | 124 | 1 to 512 | 63 |
+| T_TH 250, sharing 4 | 500 | 1 | 300 |
+| | | 2, 8, 64 | 424, 297, 431 |
+| | | 512 | 118 (no row reaches the threshold) |
+
+Every count is below T_RH. A row gets T_TH + 1 activations (the activation that
+triggers a round has already issued when the DRFMab queues). The 80 for a single
+hammered row is the rate limit at work: the group is hit again within two tREFI, so
+every second round is skipped, and the row reaches 2 T_TH, the paper's own
+statement that the limit raises the tolerated threshold (by at most 75). With sharing
+4 the four DRFMabs of a round stall the rank for 1.6 us and activations that arrive meanwhile add to the
+count, up to 431. This hammer is not the paper's adversary: it does not aim an
+attack at the moment a table entry resets, which is why the reset runs in the
+audit are in `docs/fidelity/dream-c.md` only as far as they happened to occur.
+
 ## Measured effect of the fixes
 
 The noise sweep (`dream_threshold`: four data patterns of 100 bytes; "noise" is
@@ -108,7 +137,19 @@ did not decode cleanly before either.
 - **Mutation testing of the simulator-level tests.** The replay checks are
   exercised on synthetic good and bad logs (`tests/test_dream_trace.py`); a
   deliberately broken plugin was not built to show the simulator-level tests
-  fail.
+  fail. The tracker's own tests were mutation-tested (below).
+
+## Do the tests notice a broken tracker?
+
+`tools/mutate tests/mutants/dream_tracker.yaml` applies 13 deliberate bugs to
+`dream_tracker.h` one at a time (a round one activation late, the counter restarting
+at 0, a rate limit that never hits, never ages or never evicts, no random mask,
+a reset one interval late or skipping entries or not clearing, a gang row that
+ignores the mask, repeated masks in a bank, a skip reported as a mitigation, a
+segment ignored) and requires `tests/test_dream_tracker.py` to fail on each. The
+first run killed 12; the survivor was the distinct-masks rule, which no test
+could see because a random draw rarely repeats in a table of 65,536 entries. The
+test now uses a table of 8 entries, where repeats are certain, and all 13 are killed.
 
 ## Reproducing
 
