@@ -20,13 +20,16 @@
 
 #include <algorithm>
 #include <memory>
+#include <array>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "base/base.h"
 #include "dram_controller/controller.h"
 #include "dram_controller/plugin.h"
 #include "addr_mapper/impl/rit.h"
+#include "dram_controller/impl/plugin/rh_audit.h"
 #include "dram_controller/impl/plugin/rrs_core.h"
 
 namespace Ramulator {
@@ -67,7 +70,18 @@ class RRS : public IControllerPlugin, public Implementation {
     int  m_swap_cols_queued = 0;
     int  m_swap_cols_done = 0;
 
+    // What each row of the episode in progress saw: reads, writes and
+    // activations of the swap's own traffic, as the replay checks them.
+    std::unordered_map<long, std::array<int, 3>> m_io;
+    // Rows inserted in the table this epoch, to check they unlock.
+    std::vector<std::pair<int, int>> m_epoch_rows;
+    std::unique_ptr<RhAudit> m_audit;
+
     // statistics
+    size_t s_table_mismatches = 0;
+    size_t s_audit_max_row = 0;
+    size_t s_audit_max_victim = 0;
+    size_t s_swap_acts = 0;
     int s_num_swaps = 0;
     int s_num_unswaps = 0;
     int s_num_reswaps = 0;
@@ -105,6 +119,7 @@ class RRS : public IControllerPlugin, public Implementation {
 
       m_core = std::make_unique<RrsCore>(m_cfg);
       m_addr_mapper->init_rit(m_cfg.banks, m_cfg.rit_entries);
+      m_audit = std::make_unique<RhAudit>(m_cfg.banks);
 
       // The paper sizes the tracker for the most activations a bank can see in
       // an epoch, W, divided by the swap threshold, and the table for two
@@ -121,6 +136,13 @@ class RRS : public IControllerPlugin, public Implementation {
       register_stat(s_num_swaps).name("rss_num_swaps");
       register_stat(s_num_unswaps).name("rss_num_unswaps");
       register_stat(s_num_reswaps).name("rss_num_reswaps");
+      // The mapper's table and the core's must agree after every step.
+      register_stat(s_table_mismatches).name("rss_table_mismatches");
+      // An audit independent of the tracker: the most activations a physical row
+      // received in an epoch (swap traffic included), and the swap traffic's own.
+      register_stat(s_audit_max_row).name("rss_audit_max_row");
+      register_stat(s_audit_max_victim).name("rss_audit_max_victim");
+      register_stat(s_swap_acts).name("rss_swap_acts");
 
       if (m_is_debug) {
         std::cout << "[Ramulator::RRS] config: hrt_entries=" << m_cfg.hrt_entries
@@ -141,6 +163,14 @@ class RRS : public IControllerPlugin, public Implementation {
       if (m_clk % m_reset_period_clk == 0) {
         m_core->new_epoch();
         m_addr_mapper->rit_unlock();
+        for (const auto& r : m_epoch_rows) {
+          if (m_addr_mapper->check_rit(r.first, r.second) != -1
+              && m_addr_mapper->is_rit_locked(r.first, r.second)) {
+            s_table_mismatches++;
+          }
+        }
+        m_epoch_rows.clear();
+        m_audit->new_window();
         if (m_is_debug) {
           std::cout << "[Ramulator::RRS] RESET clk=" << m_clk << std::endl;
         }
@@ -148,8 +178,25 @@ class RRS : public IControllerPlugin, public Implementation {
 
       if (!request_found) return;
 
+      bool opens = m_dram->m_command_meta(req_it->command).is_opening
+                   && m_dram->m_command_scopes(req_it->command) == m_row_level;
+      if (opens) {
+        int b = flat_bank(req_it->addr_vec);
+        int r = req_it->addr_vec[m_row_level];
+        m_audit->activate(b, r);
+        s_audit_max_row = m_audit->max_row();
+        s_audit_max_victim = m_audit->max_victim();
+        if (req_it->source_id == k_swap_source_id) {
+          s_swap_acts++;
+          m_io[(long) b * 131072L + r][2]++;
+        }
+      }
+
       if (req_it->source_id == k_swap_source_id) {
         if (m_dram->m_command_meta(req_it->command).is_accessing) {
+          int b = flat_bank(req_it->addr_vec);
+          int r = req_it->addr_vec[m_row_level];
+          m_io[(long) b * 131072L + r][req_it->type_id == m_RD_req_id ? 0 : 1]++;
           m_swap_last_clk = m_clk;
           if (++m_swap_cols_done == m_swap_cols_queued) end_swap_episode();
         }
@@ -186,6 +233,8 @@ class RRS : public IControllerPlugin, public Implementation {
                         << " b=" << step.b << " clk=" << m_clk << std::endl;
             }
             m_addr_mapper->rit_insert_entry(step.bank, step.a, step.b);
+            m_epoch_rows.push_back({step.bank, step.a});
+            m_epoch_rows.push_back({step.bank, step.b});
             break;
           case RrsCore::Step::Remove:
             if (m_is_debug) {
@@ -194,6 +243,20 @@ class RRS : public IControllerPlugin, public Implementation {
             }
             m_addr_mapper->rit_remove_entry(step.bank, step.a, step.b);
             break;
+        }
+      }
+      // The mapper's table must be the core's: the same size, and the same
+      // partner for every row a step touched.
+      for (const auto& step : res.steps) {
+        if ((int) m_addr_mapper->m_row_indirection_table[step.bank].size()
+            != m_core->table_size(step.bank)) {
+          s_table_mismatches++;
+        }
+        for (int row : {step.a, step.b}) {
+          if (m_addr_mapper->check_rit(step.bank, row)
+              != m_core->partner(step.bank, row)) {
+            s_table_mismatches++;
+          }
         }
       }
       s_num_swaps = (int) m_core->swaps();
@@ -251,10 +314,16 @@ class RRS : public IControllerPlugin, public Implementation {
 
     void end_swap_episode() {
       if (m_is_debug) {
+        for (const auto& e : m_io) {
+          std::cout << "[Ramulator::RRS] SWAP-IO bank=" << e.first / 131072L
+                    << " row=" << e.first % 131072L << " rd=" << e.second[0]
+                    << " wr=" << e.second[1] << " act=" << e.second[2] << std::endl;
+        }
         std::cout << "[Ramulator::RRS] SWAP-END start=" << m_swap_start_clk
                   << " last=" << m_swap_last_clk << " cmds=" << m_swap_cols_done
                   << std::endl;
       }
+      m_io.clear();
       m_swap_start_clk = -1;
       m_swap_cols_queued = 0;
       m_swap_cols_done = 0;

@@ -23,6 +23,8 @@ _EVENT = re.compile(
     r" clk=(?P<sclk>\d+)"
     r"|(?P<rkind>RIT-INSERT|RIT-REMOVE) bank=(?P<rb>\d+) a=(?P<ra>\d+)"
     r" b=(?P<rbb>\d+) clk=(?P<rclk>\d+)"
+    r"|SWAP-IO bank=(?P<iob>\d+) row=(?P<iorow>\d+) rd=(?P<iord>\d+)"
+    r" wr=(?P<iowr>\d+) act=(?P<ioact>\d+)"
     r"|SWAP-END start=(?P<estart>\d+) last=(?P<elast>\d+) cmds=(?P<ecmds>\d+)"
     r"|RESET clk=(?P<resetclk>\d+)"
     r")$",
@@ -34,14 +36,16 @@ _EVENT = re.compile(
 class Event:
     """One logged event.
 
-    - kind (str): "act", "swap", "insert", "remove", "end" or "reset".
+    - kind (str): "act", "swap", "insert", "remove", "io", "end" or "reset".
     - bank, clk (int): where and when; -1 when not applicable.
     - a, b (int): rows. An activation's row (the one the program addressed)
       and count, a swap's source and
       destination, a table change's two rows, an episode's first and last
       swap command clocks.
     - spill (int): the bank's spillover counter after an activation; for an
-      episode end, the number of swap column commands (RD and WR) it moved.
+      episode end, the number of swap column commands (RD and WR) it moved; for
+      "io", the writes of a row in the episode (a is the row, b its reads and
+      phys its activations).
     """
 
     kind: str
@@ -124,6 +128,18 @@ def parse_trace(path: Union[str, Path]) -> RrsTrace:
                     int(m.group("rbb")),
                 )
             )
+        elif m.group("iob"):
+            trace.events.append(
+                Event(
+                    "io",
+                    int(m.group("iob")),
+                    -1,
+                    int(m.group("iorow")),
+                    int(m.group("iord")),
+                    int(m.group("iowr")),
+                    int(m.group("ioact")),
+                )
+            )
         elif m.group("estart"):
             trace.events.append(
                 Event(
@@ -187,6 +203,8 @@ def check_trace(trace: RrsTrace) -> TraceCheck:
     undone: Dict[Tuple[int, int], Tuple[int, int]] = {}
     swap_commands = 0
     swap_events = 0
+    episode_swaps: List[Tuple[int, int, int]] = []
+    episode_io: Dict[Tuple[int, int], Tuple[int, int]] = {}
 
     def fail(message: str) -> None:
         result.violations.append(message)
@@ -226,7 +244,10 @@ def check_trace(trace: RrsTrace) -> TraceCheck:
             if count and count % threshold == 0:
                 swaps_at[(e.bank, e.clk)] = []
                 trigger_row[(e.bank, e.clk)] = e.phys
+        elif e.kind == "io":
+            episode_io[(e.bank, e.a)] = (e.b, e.spill)
         elif e.kind == "swap":
+            episode_swaps.append((e.bank, e.a, e.b))
             src, dst = e.a, e.b
             if not (0 <= src < rows and 0 <= dst < rows) or src == dst:
                 fail(f"clk {e.clk}: swap of rows {src} and {dst} of {rows}")
@@ -275,6 +296,22 @@ def check_trace(trace: RrsTrace) -> TraceCheck:
             pairs.pop(e.a, None)
             pairs.pop(e.b, None)
         elif e.kind == "end":
+            moved: Dict[Tuple[int, int], int] = {}
+            for bank_id, x, y in episode_swaps:
+                for row in (x, y):
+                    moved[(bank_id, row)] = moved.get((bank_id, row), 0) + 1
+            for key, times in moved.items():
+                if episode_io.get(key) != (times * bursts, times * bursts):
+                    fail(
+                        f"swap traffic of row {key[1]} in bank {key[0]}: "
+                        f"{episode_io.get(key)} reads and writes, "
+                        f"{times * bursts} of each expected"
+                    )
+            for key in episode_io:
+                if key not in moved:
+                    fail(f"swap traffic of row {key[1]}, which no swap moved")
+            episode_swaps.clear()
+            episode_io.clear()
             swap_commands += e.spill
         else:
             result.resets += 1
@@ -306,3 +343,29 @@ def parse_counter(path: Union[str, Path], name: str) -> int:
     if not found:
         raise ValueError(f"{path}: no counter '{name}'")
     return int(found.group(1))
+
+
+def swap_activations(trace: RrsTrace) -> List[Tuple[int, int]]:
+    """Returns the activations of the two rows of each single-swap episode.
+
+    A swap that moves rows X and Y through the controller activates each of
+    them for its reads and its writes; the count is what a swap adds to a row's
+    unmitigated activations (the paper's "latent" activations). Episodes of
+    several swaps are left out, because their rows' counts are summed.
+    """
+    found: List[Tuple[int, int]] = []
+    swaps: List[Event] = []
+    acts: Dict[Tuple[int, int], int] = {}
+    for e in trace.events:
+        if e.kind == "swap":
+            swaps.append(e)
+        elif e.kind == "io":
+            acts[(e.bank, e.a)] = e.phys
+        elif e.kind == "end":
+            if len(swaps) == 1:
+                x = acts.get((swaps[0].bank, swaps[0].a), 0)
+                y = acts.get((swaps[0].bank, swaps[0].b), 0)
+                found.append((x, y))
+            swaps.clear()
+            acts.clear()
+    return found

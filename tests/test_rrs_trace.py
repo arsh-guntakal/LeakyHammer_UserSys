@@ -39,6 +39,14 @@ def rit(kind: str, a: int, b: int, clk: int, bank: int = 0) -> str:
     return f"[Ramulator::RRS] RIT-{kind} bank={bank} a={a} b={b} clk={clk}"
 
 
+def io(row: int, count: int = 1, act: int = 2, bank: int = 0) -> str:
+    """Returns the per-row traffic line of a swap's episode."""
+    return (
+        f"[Ramulator::RRS] SWAP-IO bank={bank} row={row} rd={count} "
+        f"wr={count} act={act}"
+    )
+
+
 def end(cmds: int) -> str:
     """Returns the line that closes a swap episode."""
     return f"[Ramulator::RRS] SWAP-END start=10 last=20 cmds={cmds}"
@@ -51,6 +59,8 @@ GOOD = [
     act(7, 3, 3),
     swap(7, 50, 3),
     rit("INSERT", 7, 50, 3),
+    io(7),
+    io(50),
     end(4),
 ]
 
@@ -226,3 +236,19 @@ def test_the_tracker_must_count_the_row_the_program_addressed(
     assert check(right).violations == []
     wrong = [*GOOD, act(50, 1, 5, phys=50)]
     assert any("tracker counted row 50" in v for v in check(wrong).violations)
+
+
+@pytest.mark.unit
+def test_swap_traffic_must_read_and_write_exactly_the_rows_swapped(
+    check: Callable,
+) -> None:
+    """Each swapped row is read and written once per swap; others not at all."""
+    base = GOOD[:5]
+    assert check([*base, io(7), io(50), end(4)]).violations == []
+    wrong_row = check([*base, io(7), io(51), end(4)])
+    assert any("row 50 in bank 0" in v for v in wrong_row.violations)
+    assert any("no swap moved" in v for v in wrong_row.violations)
+    twice = check([*base, io(7, count=2), io(50), end(4)])
+    assert any("row 7 in bank 0" in v for v in twice.violations)
+    missing = check([*base, io(7), end(4)])
+    assert any("row 50 in bank 0" in v for v in missing.violations)

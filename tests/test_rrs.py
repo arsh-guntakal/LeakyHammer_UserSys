@@ -84,6 +84,7 @@ def test_the_replay_matches_the_plugins_own_counters(
     check = rrs_trace.check_trace(trace)
     swaps = rrs_trace.parse_counter(log, "rss_num_swaps")
     unswaps = rrs_trace.parse_counter(log, "rss_num_unswaps")
+    assert rrs_trace.parse_counter(log, "rss_table_mismatches") == 0
     assert 0.98 * swaps <= check.swaps <= swaps
     assert 0.98 * unswaps <= check.unswaps <= unswaps
 
@@ -117,3 +118,17 @@ def test_a_swap_moves_four_rows_of_bursts_and_stalls_the_channel(
     assert len(whole) >= 5
     mean = sum(whole) / len(whole)
     assert PAPER_SWAP_NS <= mean <= 1.8 * PAPER_SWAP_NS
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_a_swap_activates_each_of_its_rows_a_few_times(traces: Traces) -> None:
+    """The latent activations a swap adds to a row are counted and small."""
+    counts = []
+    for trace, _ in traces.values():
+        counts += [
+            a for pair in rrs_trace.swap_activations(trace) for a in pair
+        ]
+    assert len(counts) >= 10
+    assert min(counts) >= 1
+    assert max(counts) <= 8
