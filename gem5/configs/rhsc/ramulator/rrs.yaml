@@ -29,8 +29,11 @@ MemorySystem:
     plugins:
       - ControllerPlugin:
           impl: RRS
-          num_hrt_entries: 1700
-          num_rit_entries: 6800
+          # Sized as the paper does for this threshold: the most activations a
+          # bank sees in an epoch (1.365 M) divided by rss_threshold, and four
+          # table entries (two tuples) per tracker entry.
+          num_hrt_entries: 27307
+          num_rit_entries: 109228
           rss_threshold: 50
           reset_period_ns: 64000000  # tREFW; required by the RRS plugin
           debug: false

@@ -1,0 +1,96 @@
+# RRS: is it the paper's defense?
+
+What we implemented of Randomized Row-Swap, checked against the paper, what we
+deliberately left out, and which tests show the code does what the paper says.
+The defense is from *Randomized Row-Swap: Mitigating Row Hammer by Breaking
+Spatial Correlation between Aggressor and Victim Rows* (Saileshwar, Wang,
+Qureshi and Nair, ASPLOS 2022). The paper was read from its PDF. `docs/replication.md`
+covers how the attack on RRS was measured for the report; this file covers
+fidelity.
+
+## Mechanism
+
+| Paper | Code | Evidence |
+|---|---|---|
+| A Hot-Row Tracker per bank, a Misra-Gries (Graphene) tracker: a hit increments; a miss in a full tracker replaces the entry whose count equals the spillover counter with count spillover + 1, else increments the spillover counter (Sec. 4.2). | `rrs.cpp` `update()`: `m_hot_row_tracker` per flat bank, `m_spillover_counter`. | `check_trace` rebuilds the tracker from the logged activations and compares every logged count and spillover with the model: 0 differences over 2,440 activations (tracked config) and over runs with a 6- and a 16-entry tracker that spill and replace constantly (`test_every_logged_step_follows_the_specified_algorithm`). |
+| A swap starts each time a tracked row's count reaches a multiple of T_S, not only the first time (Sec. 4.2). | `count % rss_threshold == 0`. | The replay requires that every logged swap falls on an activation at a multiple of the threshold in the same bank and the same clock, and that no such activation of the sender's row goes unswapped. |
+| The swap partner is a uniformly random row of the same bank that the tracker and the table do not hold (Sec. 4.4). | `get_rand_row`: draws rows 0..rows-1 (it drew 0..rows, so row id 65,536 was possible), rejects tracked rows, table rows and the row itself, and the re-swap's second partner. | The replay checks every new swap's destination is in range, different, and not held (0 violations; `test_a_destination_the_tracker_holds_is_reported`). |
+| The Row-Indirection Table holds each swap as a pair (X to Y and Y to X); a request to a row in it goes to its partner; entries are locked until the epoch ends (Sec. 4.3). | `rit.cpp` `rit_insert_entry` (both directions, locked), `apply_indirection`. | The replay rebuilds the table from the plugin's own insert and remove lines: every insert equals a swap issued at that clock, every remove names a pair the table holds, and the table never exceeds its capacity. |
+| A full table evicts an unlocked (previous-epoch) tuple and undoes it with a swap (lazy eviction; Sec. 4.3-4.4). | `get_unswap_pair` + an unswap, then the new swap. | The runs with a small tracker and short epochs make 29 and 45 unswaps; the replay classifies each as a swap of a pair the table holds and removes the pair; counts match the plugin's `rss_num_unswaps` exactly. |
+| A row that is already swapped in this epoch is re-swapped: the tuple <X,Y> becomes <X,A> and <Y,B> with two new rows (Sec. 4.4). | The locked branch: two fresh swaps. The table now pairs X with A and Y with B, as the data moved (it paired X with B and Y with A). | 56 and 130 re-swaps in the small runs (`rss_num_reswaps`); the replay requires each table insert to equal a swap issued at that clock. |
+| The tracker is reset every epoch (64 ms, tREFW) and the table is unlocked (Sec. 4.1). | `m_clk % m_reset_period_clk == 0` (the clock is a `long`; it was an `int`, which overflows after about 1.3 s, and the table was unlocked once per bank). | `test_the_small_configurations_reach_every_table_path`: 3 to 4 epoch resets in the short-epoch runs, each on a multiple of the epoch length, after which the replayed tracker is empty. |
+| A swap moves the two rows through two row-sized buffers, 4 row transfers (Sec. 4.4); during it no request to the channel is served (Sec. 5.4). | `issue_swap`: reads of the source and the destination row, then writes to both, 64 bursts each (a row is 1024 columns / 16 per burst), as priority requests that the controller serves ahead of everything else. | 256 swap bursts per swap in every trace (`test_a_swap_moves_four_rows_of_bursts_and_stalls_the_channel`). |
+| Traffic the swap causes is not a user's activations: a swap happens once per T_S activations of a row (Sec. 4.5). | The plugin tags its requests (`source_id = -2`) and leaves them out of the tracker. It counted them: each swap added at least 16 counts to both rows, so a hot row swapped about every T_S - 16 activations and the new partner started warm. | The replay counts only the activations the plugin logs as counted; with swap traffic counted it would disagree with the logged counts, and it does not (0 differences). |
+
+## Parameters
+
+| Parameter | Paper | This repository |
+|---|---|---|
+| T_S | T_RH / 6 = 800 for T_RH 4.8 K | 50 (T_RH 300) in `rrs.yaml`; 40 and 50 in the `rrs_threshold` sweep. Far below the paper; the attacker-favorable values the report uses. |
+| Tracker entries | W / T_S, W = 1.36 M activations per bank per epoch, so 1,700 | 27,307 at T_S 50 (the same rule); it was 1,700, which is the right size for T_S 800 only. The plugin warns at start-up when a configuration is smaller than the rule. |
+| Table entries | 4 x (W / T_S) = 6,800 at T_S 800 | 109,228 at T_S 50 (was 6,800). |
+| Epoch | 64 ms | 64 ms (`reset_period_ns`) |
+| Row size, swap time | 8 KB (DDR4); a row transfer 365 ns (45 ns + 128 lines x 2.5 ns), a swap 1.46 us | 4 KB per sub-channel (DDR5; 64 bursts of 5 ns, the same 320 ns of data per row transfer); a swap measured at about 2.0 us, below |
+| Geometry | 16 banks, 128 K rows (DDR4) | 64 banks (32 per rank, 2 ranks), 64 K rows (DDR5 16 Gb x8) |
+| Random source | PRINCE-CTR (unpredictable) | `std::mt19937`, fixed seed 1337, so runs are reproducible |
+
+## Swap latency, measured
+
+The paper's swap takes about 1.46 us (four row transfers of 365 ns), or 2.9 us
+for a swap and an unswap back to back. Here a swap is 256 bursts through the
+ordinary DRAM protocol, so it also pays row opens, read-to-write turnarounds
+and the controller's row-policy cap. Measured from the plugin's own log (the
+decision to the last burst, `SWAP-END` lines):
+
+SWAP_TABLE
+
+This is not the paper's number, and the difference matters to the attack: the
+receiver counts latencies above a 3,000 ns floor (`RRS_SWAP_CAP_NS`), so a
+single swap is below it and only swaps queued behind one another are above it.
+Before the fixes the plugin sent twice as many bursts (it stepped columns by 8
+where a burst is 16 columns wide), and its swaps were about 4 us.
+
+## Deviations
+
+| Paper | Here | Consequence |
+|---|---|---|
+| The tracker counts activations by the row address the program used. | It counts the physical row the controller activates (after the table's redirection). | After a swap the hot row's count restarts on its new physical row. The security argument counts physical rows, so this is the faithful bookkeeping; the paper's figure indexes both structures with the program's address. |
+| The table is updated when a swap finishes (Sec. 4.4). | When the swap that triggers it is decided. | Requests that arrive during the swap's microseconds already go to the new rows; no data is modelled, so only which row a probe activates differs. |
+| A lookup in the table adds 4 cycles to every access (Sec. 4.7). | None. | A performance cost only; not visible to the attack. |
+| Eviction chooses an unlocked tuple (Sec. 4.3). | The first unlocked tuple whose rows the tracker does not hold, in hash order; the plugin stops (`exit(1)`) if none exists. | Never reached by the attack. A configuration whose table is smaller than one epoch's locked pairs stops the run, which is how the first small test configurations failed. |
+| A re-swap of a tuple from a previous epoch is not described. | The pair is undone, then the row is swapped with a new random row. | Rare; counted as a swap and an unswap. |
+| Hardware CAT structures, conflict-free by construction (Sec. 6). | Ideal associative tables (`unordered_map`). | The same behavior; the cost is not modelled. |
+| DDR4, 16 banks, 128 K rows. | DDR5, 64 banks, 64 K rows. | W stays about 1.36 M (tRC 46.9 ns). |
+
+## Does the attack still work?
+
+SWEEP_TABLE
+
+## What is not shown
+
+- **The security guarantee** (the paper's analysis that a row is swapped
+  before it reaches T_RH, with the bound on the attacker's success); nothing
+  here models bit flips or the destination rows' counts beyond the exclusion.
+- **Performance** (the paper's slowdowns, the 68 swaps per epoch of benign
+  workloads).
+- **Mutation testing of the simulator-level tests.** The checks are
+  exercised on synthetic good and bad logs (`tests/test_rrs_trace.py`); a
+  deliberately broken plugin was not built.
+- **The paper's wording on `the report's 400 to 500 ns spike`** is not
+  reproduced; this model's stalls are microseconds (see above).
+
+## Reproducing
+
+```
+uv run pytest tests/test_rrs_trace.py                 # 13 unit tests, milliseconds
+uv run pytest tests/test_rrs.py                       # 3 simulator runs, ~20 s
+uv run python -m leakyhammer.experiments.noise_sweep.run --config rrs_threshold -j 32
+```
+
+The traced runs are the RRS proof of concept with `debug` on: the tracked
+configuration, and two with a low threshold, a 6- to 16-entry tracker and a
+table and epoch short enough that the table evicts, pairs are undone and
+re-swapped, and the tracker spills and resets. The simulator's output and the
+guest's share one stream, so a log line is occasionally cut in half; the replay
+treats a missing line as a missing line, and the tests compare counts with the
+plugin's own stats (`rss_num_swaps`, `rss_num_unswaps`, `rss_num_reswaps`).

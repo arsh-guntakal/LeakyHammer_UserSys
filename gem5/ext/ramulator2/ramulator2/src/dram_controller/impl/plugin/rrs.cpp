@@ -38,6 +38,7 @@ class RRS : public IControllerPlugin, public Implementation {
     int m_num_banks_per_rank = -1;
     int m_num_rows_per_bank = -1;
     int m_num_cls = -1;
+    long m_needed_hrt = -1;
 
     // per bank hot-row tracker (same as Graphene)
     // indexed using flattened <rank id, bank id>
@@ -112,6 +113,19 @@ class RRS : public IControllerPlugin, public Implementation {
       generator = std::mt19937(1337);
       distribution = std::uniform_int_distribution<int>(0, m_num_rows_per_bank - 1);
 
+      // The paper sizes the tracker for the most activations a bank can see in
+      // an epoch, W, divided by the swap threshold, and the table for two
+      // tuples (four entries) per tracker entry.
+      long max_acts = m_reset_period_clk / m_dram->m_timing_vals("nRC");
+      long needed_hrt = (max_acts + m_rss_threshold - 1) / m_rss_threshold;
+      if (m_num_hrt_entries < needed_hrt || m_num_rit_entries < 4 * needed_hrt) {
+        std::cout << "[Ramulator::RRS] WARNING: " << m_num_hrt_entries << " tracker and "
+                  << m_num_rit_entries << " table entries are fewer than the " << needed_hrt
+                  << " and " << 4 * needed_hrt << " that threshold " << m_rss_threshold
+                  << " needs for " << max_acts << " activations per epoch." << std::endl;
+      }
+      m_needed_hrt = needed_hrt;
+
       // Register statistics
       register_stat(s_num_swaps).name("rss_num_swaps");
       register_stat(s_num_unswaps).name("rss_num_unswaps");
@@ -125,6 +139,7 @@ class RRS : public IControllerPlugin, public Implementation {
                   << " banks=" << m_num_ranks * m_num_banks_per_rank
                   << " bursts_per_row=" << m_num_cls
                   << " reset_clk=" << m_reset_period_clk
+                  << " needed_hrt=" << m_needed_hrt
                   << " tck_ps=" << m_dram->m_timing_vals("tCK_ps") << std::endl;
         std::cout << "RRS is implemented." << std::endl
                   << "Number of HRT entries: " << m_num_hrt_entries << std::endl
