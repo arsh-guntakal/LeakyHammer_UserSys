@@ -35,16 +35,18 @@ values agree with both papers.
 | When a counter reaches the back-off threshold N_BO, the device asserts Alert. | `process_act` marks the bank critical at `count >= abo_threshold`; the state machine asserts `ALERT_N` on the next tick. | `test_alert_fires_when_a_counter_reaches_the_threshold`: at thresholds 128 and 64 the first alert follows the activation that makes a count exactly N_BO, no row was higher before, and every later alert has a trigger of at least N_BO. |
 | No alert while counters stay below N_BO. | Same. | `test_no_alert_while_every_counter_is_below_the_threshold`: with N_BO above anything reached, the same attack raises 0 alerts although rows reach 3,266 activations. |
 | After the alert the controller may keep working for ABO_ACT: up to 3 activations, up to 180 ns (Table 1). | `abo_act_ns: 180` (288 clocks). The scheduler refuses any command that could not finish, with its closing precharge, before the recovery starts. | `test_each_back_off_follows_the_protocol`: the recovery starts exactly 288 clocks (180 ns) after the alert, and never more than 3 activations fit in the window. In the proof of concept none do (0 in all 18). |
-| The recovery issues N_mit RFMab commands (1, 2 or 4; PRAC-4 is the JEDEC default), each blocking the rank for tRFMab = 350 ns. | `abo_recovery_refs: 4`; a PREA and four RFMab are queued for every rank. `nRFM1` is 560 clocks = 350 ns. | Same test: 256 mitigations per recovery (4 RFMs x 64 banks), and the recovery lasts at least 4 x 560 clocks. |
+| The recovery issues N_mit RFMab commands (1, 2 or 4; PRAC-4 is the JEDEC default), each blocking the channel for tRFMab = 350 ns. | `abo_recovery_refs: 4`; a PREA and four RFMab are queued for every rank. `nRFM1` is 560 clocks = 350 ns. | Same test: 256 mitigations per recovery (4 RFMs x 64 banks), and the recovery lasts at least 4 x 560 clocks. |
 | An RFM mitigates the row with the maximum count in each bank (the spec leaves the queue to the vendor, but the papers assume this) and resets its counter. | `process_rfm` takes the maximum-count row of the bank and resets it. | `test_every_mitigation_takes_the_hottest_row_and_resets_it`: all 4,607 mitigations in a run, none violating the rule; 205 were on rows with count above 1. `test_each_back_off_follows_the_protocol`: the alerting row is among the rows each recovery mitigates. |
 | After the recovery, a new alert needs ABO_Delay more activations, equal to N_mit (Table 1, footnote 3 of the first paper). | `abo_delay_acts: 4`. | Same test: every delay lasts exactly 4 activations. |
 | One RFM refreshes four victim rows. | Not modeled; only the counter reset and the rank's stall. | See deviations. |
 
 An alert stalls every rank of the channel in this model (a PREA and the RFMs to
-each rank). The papers do not say how far the stall reaches: the first says "a
-DRAM bank", the second does not say. This is the artifact's choice, and the one
-the LeakyHammer attack depends on, since the receiver sits in a different bank
-from the sender.
+each rank). The TPRAC paper says the same: an RFMab stalls "all memory requests
+to the affected channel" and "blocks the entire DRAM channel for 350ns" (Sec. 3.1
+and 7.2), so a receiver in another bank of the module sees it. The other paper's
+attack-rate formula says "block a DRAM bank", which describes the bank that
+raised the alert and not the RFMab's reach. The LeakyHammer attack depends on
+the channel-wide stall.
 
 ## Parameters
 
