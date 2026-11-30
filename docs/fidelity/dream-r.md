@@ -76,10 +76,22 @@ row had received unmitigated:
 Every count is below the threshold the parameters are chosen for (2000 and 500).
 With 512 rows no row reaches a window's selection and no mitigation is needed (118
 activations each). A victim row between two hammered rows is exposed to the sum of
-their counts, up to 986 at T_RH 2000. This is a hammer that does not adapt: the paper's
-bound is for an attacker who watches which rows get mitigated, which this program
-cannot do, so these numbers show the defense holding against the hammering a
-program can do from the guest, not that it holds against the worst case.
+their counts, up to 986 at T_RH 2000.
+
+**Long runs, across refresh windows.** The same hammer for 900,000 accesses
+(106 to 121 ms of simulated time, 13,000 to 75,000 DRFMsb rounds) gives:
+
+| Configuration (tolerated T_RH) | Rows hammered | Most activations of one row, unmitigated |
+|---|---|---|
+| MINT, W 99 (2000) | 1, 8 | 796, 1,064 |
+| PARA, p 1/99 (2000) | 8 | 1,061 |
+| MINT, W 24 (500) | 8, 64 | 276, 243 |
+
+Still every count is below its threshold, by a factor of about two. This is a
+hammer that does not adapt: the paper's bound is for an attacker who watches
+which rows get mitigated, which this program cannot do, so these numbers show the
+defense holding against the hammering a program can do from the guest, not that
+it holds against the worst case.
 
 ## Do the tests notice a broken core?
 
