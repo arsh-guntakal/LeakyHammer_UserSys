@@ -163,9 +163,9 @@ DEFENSES: Dict[str, Defense] = {
             legacy_stem="dream",
             defines=("DREAM_DCT_ENTRIES=32768", "DREAM_PROBE_ROWS=8192"),
         ),
-        # DREAM-C with sharing 4: the same attack, whose gang arithmetic
-        # uses the plugin's table of 16384 entries (set "vertical_sharing: 4"), and
-        # whose receiver accepts the 1.6 us stall of four DRFMab in a row.
+        # DREAM-C with sharing 4: the same attack, whose gang arithmetic uses
+        # the plugin's table of 16384 entries ("vertical_sharing: 4") and whose
+        # receiver accepts the 1.6 us stall of four DRFMab in a row.
         Defense(
             name="dream_k4",
             config_file="dream.yaml",
@@ -182,9 +182,9 @@ DEFENSES: Dict[str, Defense] = {
                 "DREAM_DRFMAB_UPPER_NS=2200",
             ),
         ),
-        # DREAM-C with sharing 8: the same attack, whose gang arithmetic
-        # uses the plugin's table of 8192 entries (set "vertical_sharing: 8"), and
-        # whose receiver accepts the 3.3 us stall of eight DRFMab in a row.
+        # DREAM-C with sharing 8: the same attack, whose gang arithmetic uses
+        # the plugin's table of 8192 entries ("vertical_sharing: 8") and whose
+        # receiver accepts the 3.3 us stall of eight DRFMab in a row.
         Defense(
             name="dream_k8",
             config_file="dream.yaml",
