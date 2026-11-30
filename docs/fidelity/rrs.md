@@ -50,9 +50,15 @@ decision to the last burst, `SWAP-END` lines):
 | 3 | 6,265 ns | 2,088 ns | |
 
 (129, 177 and 56 episodes of the tracked and the two small configurations.)
-A swap here takes 39% longer than the paper's analysis. The 256 bursts alone
-are 1.28 us at 5 ns each, so the remaining 0.75 us is the four row opens, the
-read-to-write turnarounds and the closed-row policy. Before the burst count was
+A swap here takes 39% longer than the paper's analysis, and the command trace
+says why. Reads stream one burst per 8 clocks (5 ns), so the 128 reads of a
+swap take 0.64 us. Consecutive writes to one bank group are spaced 16 clocks
+(10 ns) by the DDR5-3200AN timing (`nCCDL_WR`), so the 128 writes take 1.28 us,
+which is 1.92 us before the four row opens and the read-to-write turnaround. The
+paper's 365 ns per row transfer assumes DDR4 streaming at 2.5 ns a line for reads
+and writes alike. The plugin streams as fast as the DRAM model allows: freeing the
+swap's requests from the row policy's cap of 16 accesses was tried and changed
+nothing. Before the burst count was
 corrected, a single swap sent 512 bursts and so stalled about 4.1 us.
 
 This is not the paper's number, and the difference matters to the attack: the
