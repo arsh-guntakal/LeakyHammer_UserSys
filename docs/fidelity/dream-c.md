@@ -96,9 +96,9 @@ hammered row is the rate limit at work: the group is hit again within two tREFI,
 every second round is skipped, and the row reaches 2 T_TH, the paper's own
 statement that the limit raises the tolerated threshold (by at most 75). With sharing
 4 the four DRFMabs of a round stall the rank for 1.6 us and activations that arrive meanwhile add to the
-count, up to 431. This hammer is not the paper's adversary: it does not aim an
-attack at the moment a table entry resets, which is why the reset runs in the
-audit are in `docs/fidelity/dream-c.md` only as far as they happened to occur.
+count, up to 431. This hammer is not the paper's adversary: it does not time its
+activations to the moment a table entry resets, so the doubling a reset allows (the
+reason for T_RH / 2) is exercised only as far as a run of this length happens to hit it.
 
 ## Measured effect of the fixes
 
