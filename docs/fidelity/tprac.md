@@ -19,7 +19,7 @@ repository's files directly.
 |---|---|---|
 | TB-RFMs are RFMab commands issued at fixed intervals, "independent of memory activity" (Sec. 4). | `tprac.cpp` `update()` sends one RFMab per rank when `m_clk == m_next_rfm_clk`, then adds one window. It reads no request or counter. | `test_rfms_are_periodic_whatever_the_activations`: every logged RFM is on `first + k * window`, both ranks at once, in a run where the sender hammers. |
 | The TB-Window is the interval between consecutive TB-RFMs (Sec. 4). | `tb_rfm_window_ns`, converted with the DRAM clock: 3900 ns is 6240 clocks, 6070 ns is 9712. | Same test, at two windows (3900 ns, and 6070 ns, which is not a multiple of tREFI). |
-| An RFMab stalls the rank for tRFMab = 350 ns (Table 3). | The DDR5 model's `nRFM1` is 560 clocks of 0.625 ns. The first RFM is placed at `window - nRFM1`, so it ends with its window, as in the authors' plugin. | The same test asserts `window_clk - first_clk` is 350 ns. (`docs/tprac.md` used to say 295 ns; that was wrong.) |
+| An RFMab stalls all requests to the channel for tRFMab = 350 ns (Sec. 3.1, 7.2; Table 3). | The DDR5 model's `nRFM1` is 560 clocks of 0.625 ns. The first RFM is placed at `window - nRFM1`, so it ends with its window, as in the authors' plugin. | The same test asserts `window_clk - first_clk` is 350 ns. (`docs/tprac.md` used to say 295 ns; that was wrong.) |
 | Each RFM mitigates "the most frequently activated row in each DRAM bank", kept in a single-entry queue (Sec. 4.1), whether or not it reached the back-off threshold. | PRAC's `process_rfm` takes the bank's row with the maximum counter and resets it, on any RFMab it sees. TPRAC adds no queue of its own. | `test_each_rfm_mitigates_the_hottest_row_of_every_bank` replays PRAC's trace: 20,523 mitigations (32 banks x 644 RFMs is 20,608; the rest are banks with nothing to mitigate and lines cut by guest output), each on a count equal to the bank's maximum, each followed by a count of 1. 341 of them were on rows the attacker had hammered. |
 | TB-RFMs keep counters below N_BO, so back-offs do not occur (Sec. 4). The paper does not describe what happens if one does. | The PRAC plugin is unchanged and still raises an ABO if a counter reaches `abo_threshold`. | `test_timing_based_rfms_replace_the_attacker_triggered_back_off`: the same run raises 18 ABOs with no RFM in the window and 0 with an RFM every 3900 ns. |
 | The window is one 24-bit register (Sec. 6.8). | An `int` parameter. | Not applicable. |
@@ -29,7 +29,7 @@ repository's files directly.
 | Parameter | Paper | Authors' artifact | This repository |
 |---|---|---|---|
 | Window at N_RH 1024 | about 6.2 us (1.6 tREFI) | `TB_RFM_window: 6070`, `abo_threshold: 995` | 3900 ns, `abo_threshold: 128` |
-| Window at N_RH 512 | about 0.8 tREFI (3.1 us) | 2898, 481 | not run |
+| Window at N_RH 512 | about 0.8 tREFI (3.1 us, computed from 0.8 x 3.9 us; the paper gives the tREFI count) | 2898, 481 | not run |
 | Window at N_RH 256 / 128 | 4.3x / 6.4x more RFMs than at 1024 | 1442 / 974, with N_BO 222 / 80 | not run |
 | Plugin default | not a paper parameter | `TB_RFM_window` default 3900 | 3900 (`tb_rfm_window_ns`) |
 
