@@ -165,7 +165,7 @@ class SRS : public IControllerPlugin, public Implementation {
 
       if (m_clk % m_lazy_period_clk == 0) {
         s_num_lazy_calls++;
-        apply(m_core->lazy(), req_it, request_found);
+        apply(m_core->lazy());
       }
 
       if (!request_found) return;
@@ -192,7 +192,7 @@ class SRS : public IControllerPlugin, public Implementation {
                   << " count=" << res.count << " spill=" << res.spill
                   << " clk=" << m_clk << std::endl;
       }
-      if (res.triggered) apply(res, req_it, true);
+      if (res.triggered) apply(res);
     }
 
   private:
@@ -203,7 +203,7 @@ class SRS : public IControllerPlugin, public Implementation {
 
     // Brings the address mapper's table to what the core now holds and sends
     // the data movement.
-    void apply(const SrsCore::Result& res, ReqBuffer::iterator& req_it, bool have_req) {
+    void apply(const SrsCore::Result& res) {
       // The data movement first, then the table that now describes it.
       for (const auto& s : res.swaps) {
         (s.placeback ? s_num_placebacks : s_num_swaps)++;

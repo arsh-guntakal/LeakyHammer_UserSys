@@ -169,7 +169,8 @@ class SrsCore {
     };
 
     // A random row of the bank that is not the swapped row, not tracked and
-    // not displaced (paper Sec. 4: the partner is a row nothing tracks).
+    // not displaced (as RRS's destination rule; the SRS paper says only "a
+    // random row").
     int random_row(int bank, int row) {
       const Bank& b = m_bank[bank];
       for (int tries = 0; tries < 1000000; tries++) {
