@@ -71,6 +71,39 @@ At T_TH 40 a row hammered to the threshold triggers a mitigation by itself, so
 the channel does not depend on knowing the masks; the masks only let two rows
 share a counter and fill it faster. At T_TH 250 the shared counter matters.
 
+## At the paper's configurations
+
+The paper pairs each threshold with a vertical-sharing factor: T_TH 62, 125, 250
+and 500 with sharing 1, 2, 4 and 8 (gangs of 32 to 256 rows). The guest attack's
+gang arithmetic assumes the plugin's table size, so there is a build of it for each
+sharing factor (`dream`, `dream_k2`, `dream_k4`, `dream_k8`; the table is a build
+constant), and the receiver's latency band is wider for sharing 4 and 8, whose rounds
+stall the rank for about 1.6 and 3.3 us. (The first measurement at sharing 4 and 8
+used a table size of 65,536 and a 1.3 us band; its BER of 0.55 to 0.6 said nothing
+about the defense and is discarded.) Four report patterns, then eight more
+(0x0F, 0xF0, 0x33, 0xCC, 0x01, 0x80, 0x7E, 0x81) at the first three:
+
+| T_TH / sharing | Baseline BER (4 / all 12 patterns) | Noise BER (4 / all 12) | Same, masks unknown (seed 7, 4 patterns) |
+|---|---|---|---|
+| 62 / 1 | 0.216 / 0.253 | 0.290 / 0.316 | 0.256 / 0.315 |
+| 125 / 2 | 0.305 / 0.300 | 0.352 / 0.366 | 0.336 / 0.383 |
+| 250 / 4 | 0.429 | 0.441 | 0.462 / 0.434 |
+| 500 / 8 | 0.490 | 0.443 | 0.495 / 0.392 |
+
+The channel is open at sharing 1 and 2 (capacity about 6 to 12 Kbps without noise,
+2 to 6 with it) and does not depend on the masks. At sharing 4 and 8 this attack
+decodes close to chance, and **that is not shown to be the defense closing it**:
+the audit shows the sender does trigger rounds (478 mitigations in 60,000 accesses
+at sharing 4), and at sharing 4 the decoded density of 1s still rises with the
+sender's (0.12 for 0x00, 0.19 for 0x55, 0.28 for 0xFF), so there is a weak signal.
+The receiver's calibration (a spike count against the midpoint of a training
+preamble's medians) was built for one 411 ns stall, and I did not recalibrate it
+for rounds of four or eight. A receiver built for them is the next experiment.
+
+The rate limit does not change any of this: runs at T_TH 40 and 62 with an 18-entry
+queue and with none give identical results to the digit, because the attack's
+rounds for one group are further apart than two tREFI.
+
 ## Does the defense hold? A worst-case hammer, audited
 
 The paper's guarantee is that no row receives T_RH activations unmitigated, with
