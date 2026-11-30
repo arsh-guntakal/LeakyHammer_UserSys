@@ -188,8 +188,6 @@ class SrsCore {
 
     void set_map(int bank, int logical, int physical, Result& res) {
       Bank& b = m_bank[bank];
-      auto old = b.real.find(logical);
-      if (old != b.real.end()) b.mirror.erase(old->second.physical);
       if (physical == logical) {
         b.real.erase(logical);
         res.changes.push_back({bank, logical, -1, false});

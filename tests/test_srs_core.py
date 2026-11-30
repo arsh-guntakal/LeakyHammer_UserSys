@@ -2,14 +2,14 @@
 
 import subprocess
 from pathlib import Path
-from typing import Callable, List
+from typing import Callable, Iterator, List
 
 import pytest
 
 from leakyhammer import paths
 
 HARNESS = Path(__file__).parent / "harness" / "srs_core.cc"
-PLUGIN_SRC = paths.REPO_ROOT / "gem5/ext/ramulator2/ramulator2/src"
+PLUGIN_SRC = paths.PLUGIN_SRC_DIR
 
 Driver = Callable[[List[str]], List[List[str]]]
 
@@ -48,6 +48,51 @@ def drive(harness_bin: Path) -> Driver:
         return [line.split() for line in done.stdout.splitlines()]
 
     return run
+
+
+class Session:
+    """A running harness that a test talks to one command at a time."""
+
+    def __init__(self: "Session", binary: Path) -> None:
+        """Starts the harness."""
+        self._process = subprocess.Popen(
+            [str(binary)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+        )
+
+    def ask(self: "Session", line: str) -> List[List[str]]:
+        """Sends a command and returns its output lines, split."""
+        assert self._process.stdin and self._process.stdout
+        self._process.stdin.write(line + "\nping\n")
+        self._process.stdin.flush()
+        lines: List[List[str]] = []
+        while True:
+            got = self._process.stdout.readline().split()
+            if got == ["pong"]:
+                return lines
+            lines.append(got)
+
+    def close(self: "Session") -> None:
+        """Stops the harness."""
+        self._process.terminate()
+        self._process.wait()
+
+
+@pytest.fixture
+def session(harness_bin: Path) -> Iterator[Callable[[], Session]]:
+    """Returns a function that starts a session; all are stopped afterwards."""
+    started: List[Session] = []
+
+    def start() -> Session:
+        started.append(Session(harness_bin))
+        return started[-1]
+
+    yield start
+    for each in started:
+        each.close()
 
 
 def init(
@@ -266,3 +311,56 @@ def test_the_table_never_exceeds_its_capacity(drive: Driver) -> None:
         script += ["disp 0"]
     out = drive(script)
     assert max(int(line[1]) for line in out if line[0] == "disp") <= 10
+
+
+@pytest.mark.integration
+def test_a_hot_row_is_swapped_again_every_threshold_activations_wherever_it_is(
+    session: Callable[[], Session],
+) -> None:
+    """Following one row across its swaps, it triggers at 3, 6, 9 and 12."""
+    s = session()
+    s.ask(init(threshold=3))
+    triggers = []
+    for _ in range(12):
+        place = s.ask("phys 0 10")[0][1]
+        acts = s.ask(f"act 0 {place}")
+        triggers.append(acts[0][3] == "1")
+    assert [i + 1 for i, hit in enumerate(triggers) if hit] == [3, 6, 9, 12]
+
+
+@pytest.mark.integration
+def test_the_tracker_counts_the_row_the_program_addressed(
+    session: Callable[[], Session],
+) -> None:
+    """A row keeps its count when swapped; the row left behind starts at 1."""
+    s = session()
+    s.ask(init(threshold=3))
+    for _ in range(3):
+        s.ask("act 0 10")
+    moved_to = s.ask("phys 0 10")[0][1]
+    assert moved_to != "10"
+    # Physical row 10 now holds another row, which nothing has activated yet.
+    assert s.ask("act 0 10")[0][1] == "1"
+    # The hot row's new place continues its count.
+    assert s.ask(f"act 0 {moved_to}")[0][1] == "4"
+
+
+@pytest.mark.integration
+def test_a_partner_is_a_row_nothing_tracks_holds_or_has_moved(
+    session: Callable[[], Session],
+) -> None:
+    """In a 12-row bank, over many seeds, partners avoid every excluded row."""
+    for seed in range(40):
+        s = session()
+        s.ask(init(rows=12, threshold=2, hrt=100, rit=100, seed=seed, banks=1))
+        # Rows 1 to 4 are tracked (one activation each); row 0 is hammered.
+        for r in range(1, 5):
+            s.ask(f"act 0 {r}")
+        out = s.ask("act 0 0")
+        out = s.ask("act 0 0")
+        partner = int(swaps(out)[0][3])
+        assert partner not in {0, 1, 2, 3, 4}
+        # Row 0 moved to the partner; hammer a fresh row to swap again.
+        out = s.ask("act 0 5") + s.ask("act 0 5")
+        second = int(swaps(out)[0][3])
+        assert second not in {0, 1, 2, 3, 4, 5, partner}

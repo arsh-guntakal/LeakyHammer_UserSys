@@ -9,6 +9,7 @@
 //   epoch              ends the epoch
 //   phys <bank> <logical> | logi <bank> <physical> | lock <bank> <logical>
 //   disp <bank>        prints the real table's size
+//   ping               prints "pong" (a session reads up to it)
 
 #include <iostream>
 #include <memory>
@@ -68,10 +69,13 @@ int main() {
         int b;
         std::cin >> b;
         std::cout << "disp " << core->displaced(b) << "\n";
+      } else if (cmd == "ping") {
+        std::cout << "pong\n";
       }
     } catch (const std::exception& e) {
       std::cout << "error " << e.what() << "\n";
     }
+    std::cout.flush();
   }
   return 0;
 }
