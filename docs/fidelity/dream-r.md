@@ -52,6 +52,9 @@ each other, not at the same instant.
 | The tracker check precedes the ACT, and the DRFMsb precedes the sampled ACT. | The plugin sees the ACT as it issues; the DRFMsb is queued right behind it. | One activation per round is not delayed. |
 | Pre+S writes the DAR at row closure, and explicit sampling issues a dummy ACT and Pre+S. | A row enters its DAR when its ACT is seen; the explicit samples cost no time. | No stall for the sampling commands themselves, only for the DRFMsb. |
 | The DRFM refreshes the victim rows. | Only the stall. | The security guarantee is not tested. |
+| An open-page row policy. | `ClosedRowPolicy` (cap 16), as every config here. | Rows close sooner than in the paper's evaluation, which changes when a row is activated again, not the algorithm. |
+| A MINT window round happens when MC-SAR is valid (Listing 2). | The same, even if every DAR of the group was cleared meanwhile by an ATM round. | The round then mitigates nothing (`valid=0`); it follows the listing literally. |
+| The 8 banks of a DRFMsb stall together. | Eight per-bank commands through one priority queue (the rank-level DRFMsb prerequisite is left empty). | The stalls start within a few clocks of each other, not at one instant. |
 | Workloads are SPEC and GAP traces on a DDR5-6000 model. | A single-bank hammer on DDR5-3200. | RLP is checked on a synthetic multi-bank stream, not the paper's workloads. |
 
 ## What is not shown
