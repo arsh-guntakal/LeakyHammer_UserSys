@@ -218,3 +218,27 @@ def test_without_a_rate_limit_every_round_mitigates(drive: Driver) -> None:
     script += [f"act 0 0 3 {c}" for c in range(1, 10)]
     out = drive(script)
     assert [line[3] for line in out].count("mitigate") == 4
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("sharing", [1, 4])
+def test_the_gang_rows_are_the_rows_that_index_to_the_entry(
+    drive: Driver, sharing: int
+) -> None:
+    """gang_row inverts index: every row it names counts in the entry asked."""
+    rows, idx = 256, 17
+    script = [init(rows=rows, sharing=sharing, ranks=1)]
+    script += [
+        f"gang 0 {b} {s} {idx}" for b in range(32) for s in range(sharing)
+    ]
+    gang = [int(line[1]) for line in drive(script)]
+    for b in range(32):
+        per_bank = gang[b * sharing : (b + 1) * sharing]
+        assert len(set(per_bank)) == sharing
+    check = [init(rows=rows, sharing=sharing, ranks=1)]
+    for b in range(32):
+        for s in range(sharing):
+            row = gang[b * sharing + s]
+            check.append(f"index 0 {b} {row}")
+    indices = {line[1] for line in drive(check)}
+    assert indices == {str(idx)}

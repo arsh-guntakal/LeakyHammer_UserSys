@@ -70,6 +70,7 @@
 #include "dram_controller/controller.h"
 #include "dram_controller/plugin.h"
 #include "dram_controller/impl/plugin/dream_tracker.h"
+#include "dram_controller/impl/plugin/rh_audit.h"
 
 namespace Ramulator {
 
@@ -94,7 +95,16 @@ class DREAM : public IControllerPlugin, public Implementation {
     size_t s_num_mitigation = 0;
     size_t s_num_drfm       = 0;
     size_t s_num_skips      = 0;
+    // An audit independent of the tracker: the most activations a row received
+    // between mitigations of it (a DRFMab mitigates its whole gang), and the
+    // most a victim row's two neighbors received.
+    size_t s_audit_max_row    = 0;
+    size_t s_audit_max_victim = 0;
+    size_t s_audit_at_mitigation = 0;
 
+    std::unique_ptr<RhAudit> m_audit;
+    int m_DRFMab_cmd_id = -1;
+    long m_window_clk = 0;
     int m_DRFMab_req_id = -1;
     int m_rank_level = -1;
     int m_bank_level = -1;
@@ -149,6 +159,7 @@ class DREAM : public IControllerPlugin, public Implementation {
             "Use DDR5-VRR or another DDR5 impl that exposes DRFMab.");
       }
       m_DRFMab_req_id = m_dram->m_requests("directed-rfm");
+      m_DRFMab_cmd_id = m_dram->m_commands("DRFMab");
 
       m_rank_level = m_dram->m_levels("rank");
       m_bank_level = m_dram->m_levels("bank");
@@ -180,6 +191,11 @@ class DREAM : public IControllerPlugin, public Implementation {
       register_stat(s_num_mitigation).name("dream_num_mitigation");
       register_stat(s_num_drfm).name("dream_num_drfm");
       register_stat(s_num_skips).name("dream_num_skips");
+      register_stat(s_audit_max_row).name("dream_audit_max_row");
+      register_stat(s_audit_max_victim).name("dream_audit_max_victim");
+      register_stat(s_audit_at_mitigation).name("dream_audit_at_mitigation");
+      m_audit = std::make_unique<RhAudit>(m_cfg.ranks * m_cfg.banks_per_rank);
+      m_window_clk = (long) m_reset_period_ns * 1000L / m_dram->m_timing_vals("tCK_ps");
 
       // Always printed (not gated on debug) so guest-side runs can be checked
       // against the simulator's view of the random grouping.
@@ -224,7 +240,22 @@ class DREAM : public IControllerPlugin, public Implementation {
         }
       });
 
+      if (m_window_clk > 0 && m_clk % m_window_clk == 0) m_audit->new_window();
+
       if (!request_found) return;
+
+      // A DRFMab, as it issues, mitigates one row of every bank of the rank: the
+      // member of the gang its round named (table entry and segment).
+      if (req_it->command == m_DRFMab_cmd_id) {
+        int rank = req_it->addr_vec[m_rank_level];
+        for (int bank = 0; bank < m_cfg.banks_per_rank; bank++) {
+          m_audit->mitigate(rank * m_cfg.banks_per_rank + bank,
+                            m_tracker->gang_row(rank, bank, req_it->scratchpad[1],
+                                                req_it->scratchpad[0]));
+        }
+        s_audit_at_mitigation = m_audit->max_row_at_mitigation();
+        return;
+      }
 
       // Only row-opening commands at row scope (ACT) are counted.
       if (!(m_dram->m_command_meta(req_it->command).is_opening
@@ -245,6 +276,9 @@ class DREAM : public IControllerPlugin, public Implementation {
 
       auto res = m_tracker->activate(rank, bank_in_rank, row, m_clk);
       s_num_acts++;
+      m_audit->activate(rank * m_cfg.banks_per_rank + bank_in_rank, row);
+      s_audit_max_row = m_audit->max_row();
+      s_audit_max_victim = m_audit->max_victim();
       if (m_is_debug) {
         std::cout << "[Ramulator::DREAM] ACT rank=" << rank
                   << " bank=" << bank_in_rank << " row=" << row
@@ -272,6 +306,8 @@ class DREAM : public IControllerPlugin, public Implementation {
       if (!skipped) {
         for (int k = 0; k < m_cfg.vertical_sharing; k++) {
           Request drfm_req(req_it->addr_vec, m_DRFMab_req_id);
+          drfm_req.scratchpad[0] = res.index;
+          drfm_req.scratchpad[1] = k;
           if (!m_ctrl->priority_send(drfm_req)) {
             throw std::runtime_error("DREAM: could not queue a DRFMab");
           }

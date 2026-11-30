@@ -101,6 +101,16 @@ class DreamTracker {
       return low ^ m_mask[rank][bank][row / m_entries];
     }
 
+    // The row of a bank that segment "segment" of the gang of table entry
+    // "idx" holds: the inverse of index(). A DRFMab mitigates, in every bank, the
+    // row of the gang's current segment.
+    int gang_row(int rank, int bank, int segment, int idx) const {
+      int low = m_cfg.grouping == Grouping::SetAssoc
+                  ? idx
+                  : idx ^ m_mask[rank][bank][segment];
+      return segment * m_entries + low;
+    }
+
     // Resets the entries that fall due by "clk": one per rank every
     // clk_per_entry_reset, cycling through the table. "on_reset" is called
     // with (rank, index, clk) for each.

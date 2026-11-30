@@ -53,7 +53,9 @@
 #define PROBE_INTERVAL_NS     0       // probe continuously: a DRFMab stall is only ~280 ns
 
 #define DREAM_SEED            42
-#define DREAM_DCT_ENTRIES     65536
+#ifndef DREAM_DCT_ENTRIES
+#define DREAM_DCT_ENTRIES     65536  // entries of the plugin's table (rows / sharing)
+#endif
 #define DREAM_BANKS_PER_GROUP 4
 #define DREAM_BANKS_PER_RANK  32
 

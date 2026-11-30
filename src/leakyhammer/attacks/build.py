@@ -90,6 +90,7 @@ def targets() -> Dict[str, Target]:
                 name,
                 source,
                 legacy_name(defense.legacy_stem or defense.name, role),
+                flags=(*BASE_FLAGS, *(f"-D{d}" for d in defense.defines)),
                 common_dir=defense.source_dir if own_library else COMMON_DIR,
             )
     found["mr_noise"] = Target(

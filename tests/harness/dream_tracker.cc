@@ -6,6 +6,7 @@
 //   advance <clk>                    prints "reset <rank> <index>" per entry reset
 //   mask <rank> <bank> <segment>     prints "mask <value>"
 //   index <rank> <bank> <row>        prints "index <value>"
+//   gang <rank> <bank> <segment> <index>   prints the row of that gang member
 //   count <rank> <index>             prints "count <value>"
 
 #include <iostream>
@@ -47,6 +48,10 @@ int main() {
       int r, b, s;
       std::cin >> r >> b >> s;
       std::cout << "mask " << t->mask(r, b, s) << "\n";
+    } else if (cmd == "gang") {
+      int r, b, seg, idx;
+      std::cin >> r >> b >> seg >> idx;
+      std::cout << "gang " << t->gang_row(r, b, seg, idx) << "\n";
     } else if (cmd == "index") {
       int r, b, row;
       std::cin >> r >> b >> row;

@@ -1,0 +1,16 @@
+# DREAM-C at the paper's configurations: T_TH = T_RH / 2 paired with vertical
+# sharing k (62/1, 125/2, 250/4, 500/8). The attack for sharing k is built for
+# the plugin's table of 65536 / k entries (dream, dream_k2, dream_k4,
+# dream_k8). Each runs with the masks the attack assumes (seed 42) and with a
+# different secret seed (7). 128 simulations.
+patterns: ["0x00", "0x55", "0xAA", "0xFF"]
+msg_bytes: 100
+variants:
+  - {defense: dream, overrides: {threshold: 62, vertical_sharing: 1, gang_size: 32, seed: 42}}
+  - {defense: dream_k2, overrides: {threshold: 125, vertical_sharing: 2, gang_size: 64, seed: 42}}
+  - {defense: dream_k4, overrides: {threshold: 250, vertical_sharing: 4, gang_size: 128, seed: 42}}
+  - {defense: dream_k8, overrides: {threshold: 500, vertical_sharing: 8, gang_size: 256, seed: 42}}
+  - {defense: dream, overrides: {threshold: 62, vertical_sharing: 1, gang_size: 32, seed: 7}}
+  - {defense: dream_k2, overrides: {threshold: 125, vertical_sharing: 2, gang_size: 64, seed: 7}}
+  - {defense: dream_k4, overrides: {threshold: 250, vertical_sharing: 4, gang_size: 128, seed: 7}}
+  - {defense: dream_k8, overrides: {threshold: 500, vertical_sharing: 8, gang_size: 256, seed: 7}}

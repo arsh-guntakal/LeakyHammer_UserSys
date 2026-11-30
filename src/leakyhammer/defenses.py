@@ -39,6 +39,7 @@ class Defense:
       "attacks/common/" (see "legacy/").
     - legacy_stem (str | None): the defense's name in the original artifact's
       file names, when that differs from "name".
+    - defines (tuple[str, ...]): "NAME=VALUE" macros its programs compile with.
     """
 
     name: str
@@ -51,6 +52,7 @@ class Defense:
     roles: Tuple[str, ...] = ALL_ROLES
     attack_dir: Optional[str] = None
     legacy_stem: Optional[str] = None
+    defines: Tuple[str, ...] = ()
 
     @property
     def source_dir(self: "Defense") -> Path:
@@ -146,6 +148,58 @@ DEFENSES: Dict[str, Defense] = {
             poc_options="20000 5 aa",
             plugin_impl="RRS",
             poc_message="MICRO",
+        ),
+        # DREAM-C with sharing 2: the same attack, whose gang arithmetic
+        # uses the plugin's table of 32768 entries (set "vertical_sharing: 2").
+        Defense(
+            name="dream_k2",
+            config_file="dream.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 0x00 UTECE",
+            plugin_impl="DREAM",
+            poc_message="UTECE",
+            attack_dir="dream",
+            legacy_stem="dream",
+            defines=("DREAM_DCT_ENTRIES=32768", "DREAM_PROBE_ROWS=8192"),
+        ),
+        # DREAM-C with sharing 4: the same attack, whose gang arithmetic
+        # uses the plugin's table of 16384 entries (set "vertical_sharing: 4").
+        Defense(
+            name="dream_k4",
+            config_file="dream.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 0x00 UTECE",
+            plugin_impl="DREAM",
+            poc_message="UTECE",
+            attack_dir="dream",
+            legacy_stem="dream",
+            defines=("DREAM_DCT_ENTRIES=16384", "DREAM_PROBE_ROWS=4096"),
+        ),
+        # DREAM-C with sharing 8: the same attack, whose gang arithmetic
+        # uses the plugin's table of 8192 entries (set "vertical_sharing: 8").
+        Defense(
+            name="dream_k8",
+            config_file="dream.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 0x00 UTECE",
+            plugin_impl="DREAM",
+            poc_message="UTECE",
+            attack_dir="dream",
+            legacy_stem="dream",
+            defines=("DREAM_DCT_ENTRIES=8192", "DREAM_PROBE_ROWS=2048"),
+        ),
+        # Not a defense: the worst-case hammering program that audits the others
+        # (attacks/audit); the configuration is a placeholder.
+        Defense(
+            name="audit",
+            config_file="prac.yaml",
+            txn_period_ns=20000,
+            noise_rates=(),
+            poc_options="16 20000 1",
+            roles=("poc_sender", "poc_receiver"),
         ),
     )
 }

@@ -35,7 +35,9 @@
 #define DREAM_ACTIVE_WINDOWS    8   // training: windows of hammering (1s)
 #define DREAM_PREAMBLE_WINDOWS  (DREAM_QUIET_WINDOWS + DREAM_ACTIVE_WINDOWS)
 
+#ifndef DREAM_PROBE_ROWS
 #define DREAM_PROBE_ROWS        16384  // distinct receiver rows (one DCT entry each)
+#endif
 #define DREAM_PROBE_ROW_STRIDE  4      // 16384 * 4 = the 65536 rows of a bank
 #define DREAM_CONFLICT_ROWS     16     // conflict rows per sender bank
 
