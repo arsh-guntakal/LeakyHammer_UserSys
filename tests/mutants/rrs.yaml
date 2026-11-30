@@ -6,8 +6,8 @@ build: [tools/build, --ramulator]
 tests: [tests/test_rrs.py, tests/test_rrs_trace.py]
 mutants:
   - name: swap-traffic-is-counted
-    old: "if (req_it->source_id == k_swap_source_id) {"
-    new: "if (false) {"
+    old: "      if (req_it->source_id == k_swap_source_id) {\n        if (m_dram->m_command_meta(req_it->command).is_accessing) {"
+    new: "      if (false) {\n        if (m_dram->m_command_meta(req_it->command).is_accessing) {"
   - name: log-counts-the-physical-row
     old: "int hrt_row = partner == -1 ? row : partner;"
     new: "int hrt_row = row;"
