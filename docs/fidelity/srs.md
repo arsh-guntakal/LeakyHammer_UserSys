@@ -101,6 +101,21 @@ own receiver at T_S 50 is 23.6 Kbps without noise (`docs/fidelity/rrs.md`).
 The numbers here are four trials per cell and one threshold; the lowered-floor
 runs are not a tracked configuration.
 
+## Do the tests notice a broken core?
+
+`tools/mutate tests/mutants/srs_core.yaml` applies 12 deliberate bugs to
+`srs_core.h` one at a time (a swap at every activation past the threshold, a partner
+that may be tracked or displaced, swapped rows not locked, an epoch that does not unlock,
+a place-back that takes locked rows, a swap that moves only one row, no room check, a
+tracker that counts the physical row, a spillover that never grows or replaces the wrong
+entry, a lazy place-back that skips the last bank) and requires
+`tests/test_srs_core.py` to fail on each. The first run killed 6 of 14. The
+survivors were a swap that must follow the hot row, the partner exclusions and the
+tracker's key (all three needed tests that follow one row through its swaps), and a
+duplicate erase that did nothing, which was removed. Two mutants change nothing and
+are not listed (the partner differing from the row, which the other exclusions already
+guarantee). All 12 are killed.
+
 ## What is not shown
 
 - **The security result** (time to break above 2 years at T_RH 4,800, against
