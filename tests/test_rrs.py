@@ -123,7 +123,7 @@ def test_a_swap_moves_four_rows_of_bursts_and_stalls_the_channel(
 @pytest.mark.integration
 @pytest.mark.slow
 def test_a_swap_activates_each_of_its_rows_a_few_times(traces: Traces) -> None:
-    """The latent activations a swap adds to a row are counted and small."""
+    """A swap activates each row once, twice if a refresh interrupts it."""
     counts = []
     for trace, _ in traces.values():
         counts += [

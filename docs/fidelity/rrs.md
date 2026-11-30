@@ -89,7 +89,10 @@ writes and activations of every row of a swap, and the replay requires each
 swapped row to be read once and written once per swap (64 bursts each) and no
 other row to be touched. In the 122 single-swap episodes of the three traced
 runs every swapped row was activated **exactly once** (244 of 244 rows): the
-read and the write of a row hit the same open row. The activation of a swap's
+read and the write of a row hit the same open row. (A refresh that lands inside
+the 2 us swap closes the row and costs a second activation; SRS's larger run
+shows that happening to 6% of rows. The test allows one or two and requires
+most to be one.) The activation of a swap's
 rows by the swap itself is therefore one per row, which is what the paper assumes.
 
 `rss_audit_max_row` is the most activations any physical row received in an epoch,
