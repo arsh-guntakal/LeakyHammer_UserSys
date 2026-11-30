@@ -42,13 +42,23 @@ ordinary DRAM protocol, so it also pays row opens, read-to-write turnarounds
 and the controller's row-policy cap. Measured from the plugin's own log (the
 decision to the last burst, `SWAP-END` lines):
 
-SWAP_TABLE
+| Swaps in the episode | Measured stall | Per swap | Paper |
+|---|---|---|---|
+| 1 | 2,035 ns | 2,035 ns | 1,460 ns |
+| 2 (a swap and an unswap or re-swap) | 4,126 ns | 2,063 ns | 2,920 ns |
+| 3 | 6,265 ns | 2,088 ns | |
+
+(129, 177 and 56 episodes of the tracked and the two small configurations.)
+A swap here takes 39% longer than the paper's analysis. The 256 bursts alone
+are 1.28 us at 5 ns each, so the remaining 0.75 us is the four row opens, the
+read-to-write turnarounds and the closed-row policy. Before the burst count was
+corrected, a single swap sent 512 bursts and so stalled about 4.1 us.
 
 This is not the paper's number, and the difference matters to the attack: the
 receiver counts latencies above a 3,000 ns floor (`RRS_SWAP_CAP_NS`), so a
 single swap is below it and only swaps queued behind one another are above it.
 Before the fixes the plugin sent twice as many bursts (it stepped columns by 8
-where a burst is 16 columns wide), and its swaps were about 4 us.
+where a burst is 16 columns wide).
 
 ## Deviations
 
@@ -64,7 +74,24 @@ where a burst is 16 columns wide), and its swaps were about 4 us.
 
 ## Does the attack still work?
 
-SWEEP_TABLE
+The noise sweep (`rrs_threshold`: four data patterns of 100 bytes; "noise" is
+the mean over three noise rates) with the plugin as it was and as it is now.
+The tracker and table are 1,700 and 6,800 entries before (the size for
+T_S 800) and sized by the paper's rule after. Capacity in Kbps:
+
+| T_S | Baseline BER before | after | Baseline cap before | after | Noise BER before | after | Noise cap before | after |
+|---|---|---|---|---|---|---|---|---|
+| 40 | 0.271 | 0.266 | 6.9 | 8.0 | 0.296 | 0.380 | 5.4 | 2.0 |
+| 50 | 0.432 | 0.113 | 0.6 | 23.6 | 0.426 | 0.281 | 0.7 | 6.9 |
+
+At T_S 50 the corrected plugin leaks far more than the report's measurement
+(0.43, a nearly closed channel, in `docs/replication.md`). The change comes
+from the plugin itself, not from a different attack: the sender and receiver
+are the same binaries. I did not isolate which of the fixes (half the bursts per
+swap, swap traffic no longer counted by the tracker, the re-swap's table
+pairs, the larger tracker) accounts for it, and four trials per cell are few.
+The report's RRS rows were measured with the plugin as it was and should be read
+with that in mind.
 
 ## What is not shown
 
@@ -76,8 +103,8 @@ SWEEP_TABLE
 - **Mutation testing of the simulator-level tests.** The checks are
   exercised on synthetic good and bad logs (`tests/test_rrs_trace.py`); a
   deliberately broken plugin was not built.
-- **The paper's wording on `the report's 400 to 500 ns spike`** is not
-  reproduced; this model's stalls are microseconds (see above).
+- **The 400 to 500 ns spike** the report describes for RRS. The model's
+  swap stalls are microseconds (above).
 
 ## Reproducing
 
