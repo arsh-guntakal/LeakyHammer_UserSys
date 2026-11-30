@@ -57,6 +57,44 @@ each other, not at the same instant.
 | The 8 banks of a DRFMsb stall together. | Eight per-bank commands through one priority queue (the rank-level DRFMsb prerequisite is left empty). | The stalls start within a few clocks of each other, not at one instant. |
 | Workloads are SPEC and GAP traces on a DDR5-6000 model. | A single-bank hammer on DDR5-3200. | RLP is checked on a synthetic multi-bank stream, not the paper's workloads. |
 
+## Does the defense hold? A worst-case hammer, audited
+
+DREAM-R is probabilistic: PARA or MINT sample a row into the DAR and a delayed
+DRFMsb mitigates it, with ATM forcing the DRFMsb when the sampled row is activated
+more than 20 more times. The plugin keeps an independent count of the activations
+each row received since a DRFMsb last mitigated its bank's DAR row (`rh_audit.h`).
+A program that hammers N rows of one bank round-robin as fast as it can
+(`attacks/audit`, two cores, 120,000 activations) gives the most activations a
+row had received unmitigated:
+
+| Configuration (tolerated T_RH) | 1 row | 2 rows | 8 rows | 64 rows | 512 rows |
+|---|---|---|---|---|---|
+| MINT, W 99 (2000) | 796 | 610 | 749 | 719 | 118 |
+| PARA, p 1/99 (2000) | 750 | 836 | 576 | 754 | 118 |
+| MINT, W 24 (500) | 176 | 192 | 225 | 237 | 118 |
+
+Every count is below the threshold the parameters are chosen for (2000 and 500).
+With 512 rows no row reaches a window's selection and no mitigation is needed (118
+activations each). A victim row between two hammered rows is exposed to the sum of
+their counts, up to 986 at T_RH 2000. This is a hammer that does not adapt: the paper's
+bound is for an attacker who watches which rows get mitigated, which this program
+cannot do, so these numbers show the defense holding against the hammering a
+program can do from the guest, not that it holds against the worst case.
+
+## Do the tests notice a broken core?
+
+`tools/mutate tests/mutants/dream_r_core.yaml` applies 13 deliberate bugs to
+`dream_r_core.h` one at a time (ATM firing at the threshold instead of past it, no
+DRFMsb before a second sample, PARA's probability, MINT's window length or
+selected activation, a DRFMsb that leaves DARs valid, the group a bank belongs to
+and which banks it covers, no explicit sampling, a window round without a held row,
+a rate-limit queue that never skips or never ages, a row that is not held in MC-SAR)
+and requires `tests/test_dream_r_core.py` to fail on each. The first run killed 12
+of 14; the missing test (that the queue forgets old entries) is added, and the
+other survivor, clearing the ATM count when a row enters a DAR, changes nothing
+because the count is already zero whenever the register is empty, so it is not
+listed. The auditor (`tests/mutants/rh_audit.yaml`) kills 5 of 5.
+
 ## What is not shown
 
 - **The tolerated-TRH analysis** (Appendix A and B: the revised p and W, ATM's
@@ -64,8 +102,9 @@ each other, not at the same instant.
 - **The performance results** (Fig. 9, Table 5 slowdowns).
 - **An attack on DREAM-R.** A receiver for a bank-group-wide stall would need
   its own calibration (`latency_histogram`).
-- **Mutation testing of the simulator-level tests.** The replay is exercised
-  on synthetic good and bad logs (`tests/test_dream_r_trace.py`).
+- **Mutation testing of the plugin and the simulator-level replay.** The core is
+  mutation-tested (above); the replay is exercised on synthetic good and bad logs
+  (`tests/test_dream_r_trace.py`).
 
 ## Reproducing
 
