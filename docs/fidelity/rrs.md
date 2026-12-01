@@ -101,6 +101,33 @@ configuration (T_S 50) and 39 and 83 in the two small ones (T_S 8 and 4, with a
 tracker of 16 and 6 entries that spills, so rows are swapped less often than the
 threshold says).
 
+## A long worst-case hammer: the latent-activation weakness
+
+`attacks/audit` hammers N rows of one bank for 900,000 accesses on two cores
+(about 270 ms, four epochs), with the paper-sized tables for T_S 50:
+
+| Rows hammered | Swaps | Most activations of one physical row | Most on one victim row |
+|---|---|---|---|
+| 1 | 71,984 | 8,731 | 8,783 |
+| 2 | 71,972 | 4,391 | 4,443 |
+| 8 | 71,816 | 1,135 | 2,270 |
+| 64 | 71,028 | 185 | 370 |
+
+Far above T_S, and it is the swap itself that does it: each re-swap of a hot
+pair moves both rows to new places and reads and writes the pair's original
+physical rows, so those home rows are activated once per re-swap while the
+program's own activations go elsewhere. The count grows with the run's length
+and is concentrated when few rows are hammered. This is the latent-activation
+weakness the SRS paper describes in RRS; our RRS reproduces it, and the same
+audit on our SRS stays near 104 (`docs/fidelity/srs.md`). It is a property of
+the design the paper specifies, not a defect to fix here.
+
+The first run of this audit failed with "no row left to swap with": the table
+was sized for 109,228 entries in a bank of 65,536 rows, so it never counted as
+full and never evicted older pairs, and the bank ran out of partners. A table now
+counts as full when it holds the bank's rows minus four
+(`test_a_table_larger_than_the_bank_still_evicts_before_rows_run_out`).
+
 ## Do the tests notice a broken plugin?
 
 `tools/mutate tests/mutants/rrs_core.yaml` applies 17 deliberate bugs to
