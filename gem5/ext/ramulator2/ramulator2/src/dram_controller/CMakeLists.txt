@@ -35,6 +35,7 @@ target_sources(
   impl/plugin/twice.cpp
   impl/plugin/hydra.cpp
   impl/plugin/rrs.cpp
+  impl/plugin/srs.cpp
   impl/plugin/aqua.cpp
   impl/plugin/rfm_manager.cpp
   impl/plugin/schelper.cpp

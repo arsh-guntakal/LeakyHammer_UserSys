@@ -44,6 +44,11 @@ the DREAM-C work:
 - `src/dram/impl/DDR5-VRR.cpp`: comment only; see `docs/dream-c.md` for why the
   DRFM timing inflation was reverted.
 
+- `src/dram_controller/impl/plugin/srs.cpp` and `srs_core.h`: the SRS defense
+  (logic in the header, testable by `tests/test_srs_core.py`).
+- `src/addr_mapper/impl/rit.{h,cpp}`: `rit_set` and `rit_erase`, single entries
+  without a pair, which a permutation table needs.
+
 `rrs.cpp` (Randomized Row-Swap) came with the original LeakyHammer artifact.
 
 ## Why these live in the tree
