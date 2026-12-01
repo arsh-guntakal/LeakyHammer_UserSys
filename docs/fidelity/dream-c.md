@@ -91,14 +91,27 @@ about the defense and is discarded.) Four report patterns, then eight more
 | 500 / 8 | 0.490 | 0.443 | 0.495 / 0.392 |
 
 The channel is open at sharing 1 and 2 (capacity about 6 to 12 Kbps without noise,
-2 to 6 with it) and does not depend on the masks. At sharing 4 and 8 this attack
-decodes close to chance, and **that is not shown to be the defense closing it**:
-the audit shows the sender does trigger rounds (478 mitigations in 60,000 accesses
-at sharing 4), and at sharing 4 the decoded density of 1s still rises with the
-sender's (0.12 for 0x00, 0.19 for 0x55, 0.28 for 0xFF), so there is a weak signal.
-The receiver's calibration (a spike count against the midpoint of a training
-preamble's medians) was built for one 411 ns stall, and I did not recalibrate it
-for rounds of four or eight. A receiver built for them is the next experiment.
+2 to 6 with it) and does not depend on the masks. At sharing 4 and 8 the default
+attack decodes close to chance, and **that is the attack's window, not the
+defense**: a round of four or eight DRFMab stalls the rank for 1.6 or 3.3 us, the
+gang counter needs 250 or 500 activations to fill (about 11 or 22 us of the sender
+hammering), and a 20 us window holds a round or two among five refresh spikes. With
+a window of 100 us (`dream_k4_w100`, `dream_k8_w100`; `dream_long_window` config,
+four patterns, baseline and three noise rates):
+
+| T_TH / sharing | Window | Baseline BER | Noise BER | Decoded density of 1s for sent 0x00, 0x55, 0xAA, 0xFF |
+|---|---|---|---|---|
+| 250 / 4 | 20 us | 0.429 | 0.441 | 0.12, 0.19, 0.19, 0.28 |
+| 250 / 4 | 100 us | 0.253 (8.8 Kbps) | 0.269 (7.7 Kbps) | 0.37, 0.63, 0.64, 0.88 |
+| 500 / 8 | 20 us | 0.490 | 0.443 | 0.65, 0.65, 0.65, 0.66 |
+| 500 / 8 | 100 us | 0.464 | 0.451 | 0.22, 0.27, 0.26, 0.30 |
+
+At sharing 4 the channel is open once the window fits the defense: the decoded 1s
+follow the sender's. At sharing 8 even 100 us gives only a weak signal (the 1s
+density rises from 0.22 to 0.30), and I did not find the window or calibration that
+opens it, so a closed channel at sharing 8 is **not established**: the receiver's
+calibration (a spike count against the midpoint of a training preamble's medians)
+was built for one 411 ns stall.
 
 The rate limit does not change any of this: runs at T_TH 40 and 62 with an 18-entry
 queue and with none give identical results to the digit, because the attack's
