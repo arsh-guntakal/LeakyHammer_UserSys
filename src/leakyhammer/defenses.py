@@ -161,6 +161,41 @@ DEFENSES: Dict[str, Defense] = {
             plugin_impl="RRS",
             poc_message="MICRO",
         ),
+        # PRAC and TPRAC attacked with a window of 100 us instead of 25 us. A
+        # sender needs about 20 us (threshold 481) or 43 us (995) of hammering
+        # to reach the threshold, so the 25 us window cannot trigger an alert
+        # there and says nothing about the defense.
+        Defense(
+            name="prac_w100",
+            config_file="prac.yaml",
+            txn_period_ns=100000,
+            noise_rates=_PRAC_NOISE,
+            poc_options="100000 5 aa",
+            poc_message="MICRO",
+            attack_dir="prac",
+            legacy_stem="prac",
+        ),
+        Defense(
+            name="tprac_w100",
+            config_file="tprac.yaml",
+            txn_period_ns=100000,
+            noise_rates=_PRAC_NOISE,
+            poc_options="100000 5 aa",
+            plugin_impl="TPRAC",
+            poc_message="MICRO",
+            attack_dir="prac",
+            legacy_stem="prac",
+        ),
+        # Not a defense: the worst-case hammering program that audits the others
+        # (attacks/audit); the configuration is a placeholder.
+        Defense(
+            name="audit",
+            config_file="prac.yaml",
+            txn_period_ns=20000,
+            noise_rates=(),
+            poc_options="16 20000 1",
+            roles=("poc_sender", "poc_receiver"),
+        ),
     )
 }
 """All defenses, keyed by name."""
@@ -214,7 +249,8 @@ def parse_variant(
 
     "extra_keys" are additional keys the calling experiment accepts (it reads
     them itself). Unknown keys, unknown defenses, and overrides on a defense
-    with no tunable plugin all raise "ValueError".
+    with no tunable plugin (unless a key names its plugin, "PRAC.abo_threshold")
+    all raise "ValueError".
     """
     if not isinstance(raw, Mapping) or "defense" not in raw:
         raise ValueError(f"Each variant needs a 'defense' key, got {raw!r}")
@@ -223,6 +259,7 @@ def parse_variant(
         raise ValueError(f"Unknown variant key(s) {sorted(unknown)}")
     spec = get_defense(raw["defense"])
     overrides = tuple(sorted((raw.get("overrides") or {}).items()))
-    if overrides and spec.plugin_impl is None:
+    bare = [key for key, _ in overrides if "." not in key]
+    if bare and spec.plugin_impl is None:
         raise ValueError(f"Defense '{spec.name}' takes no overrides")
     return Variant(spec.name, overrides)

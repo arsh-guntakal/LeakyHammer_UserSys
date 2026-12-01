@@ -35,6 +35,8 @@ MemorySystem:
           abo_recovery_refs: 4
           abo_act_ns: 180
           abo_threshold: 128
+          # tREFW: every counter resets once per refresh window.
+          reset_period_ns: 32000000
       - ControllerPlugin:
           impl: TPRAC
           tb_rfm_window_ns: 3900  # one timing-based RFMab per rank per tREFI

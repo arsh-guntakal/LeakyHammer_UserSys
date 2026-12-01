@@ -42,8 +42,15 @@ private:
 
     bool m_debug = false;
     bool m_random_reset = false;
+    int m_reset_period_ns = 32000000;
+    long m_reset_period_clk = 0;
 
     uint64_t s_num_recovery = 0;
+    // The most activations any row had received since its last mitigation (an
+    // audit of the bound the protocol claims), and the most any row had when a
+    // back-off or an RFM mitigated it.
+    uint64_t s_peak_count = 0;
+    uint64_t s_peak_at_mitigation = 0;
 
 public:
     void init() override { 
@@ -53,6 +60,7 @@ public:
         m_abo_act_ns = param<int>("abo_act_ns").default_val(180);
         m_abo_thresh = param<int>("abo_threshold").default_val(512);
         m_random_reset = param<bool>("random_reset").default_val(false);
+        m_reset_period_ns = param<int>("reset_period_ns").default_val(32000000);
     }
 
     void setup(IFrontEnd* frontend, IMemorySystem* memory_system) override {
@@ -61,17 +69,29 @@ public:
 
         m_is_abo_needed = false;
         m_abo_act_cycles = m_abo_act_ns / ((float) m_cfg.m_dram->m_timing_vals("tCK_ps") / 1000.0f);
+        m_reset_period_clk = (long) m_reset_period_ns * 1000L / m_cfg.m_dram->m_timing_vals("tCK_ps");
 
         m_bank_counters.reserve(m_cfg.m_num_banks);
         for (int i = 0; i < m_cfg.m_num_banks; i++) {
             m_bank_counters.emplace_back(i, m_cfg, m_is_abo_needed, m_abo_thresh, m_random_reset, m_debug);
+            m_bank_counters.back().bind_peaks(&s_peak_count, &s_peak_at_mitigation);
         }
 
         register_stat(s_num_recovery).name("prac_num_recovery");
+        register_stat(s_peak_count).name("prac_peak_count");
+        register_stat(s_peak_at_mitigation).name("prac_peak_at_mitigation");
     }
 
     void update(bool request_found, ReqBuffer::iterator& req_it) override {
         m_clk++;
+
+        // Every counter is reset once per refresh window (tREFW, 32 ms), as the
+        // TPRAC paper's evaluation does; a row refreshed by the regular REFs has
+        // no disturbance left to count.
+        if (m_reset_period_clk > 0 && (long) m_clk % m_reset_period_clk == 0) {
+            for (auto& bank : m_bank_counters) bank.reset();
+            if (m_debug) std::printf("[PRAC] [%lu] RESET counters\n", m_clk);
+        }
 
         update_state_machine(request_found, *req_it);
 
@@ -226,6 +246,11 @@ private:
             }
         }
 
+        void bind_peaks(uint64_t* peak, uint64_t* peak_at_mitigation) {
+            m_peak = peak;
+            m_peak_at_mitigation = peak_at_mitigation;
+        }
+
         void reset() {
             m_counters.clear();
             m_critical_rows.clear();
@@ -255,6 +280,8 @@ private:
         bool m_random_reset = false;
         bool m_debug = false;
         int m_bank_id = -1;
+        uint64_t* m_peak = nullptr;
+        uint64_t* m_peak_at_mitigation = nullptr;
 
         inline uint32_t init_counter_value() {
             return m_random_reset ? m_distribution(m_generator) : 0;
@@ -266,6 +293,7 @@ private:
                 m_counters[row_addr] = init_counter_value();
             }
             m_counters[row_addr]++;
+            if (m_peak && m_counters[row_addr] > *m_peak) *m_peak = m_counters[row_addr];
             if (m_debug) {
                 std::printf("[PRAC] [%d] [ACT] Row: %d Act: %u\n",
                     m_bank_id, row_addr, m_counters[row_addr]);
@@ -290,6 +318,9 @@ private:
             if (m_debug) {
                 std::printf("[PRAC] [%d] [RFM] Row: %d Act: %u\n",
                     m_bank_id, act_max->first, m_counters[act_max->first]);
+            }
+            if (m_peak_at_mitigation && act_max->second > *m_peak_at_mitigation) {
+                *m_peak_at_mitigation = act_max->second;
             }
             m_counters[act_max->first] = init_counter_value();
             m_critical_rows.erase(act_max->first);
