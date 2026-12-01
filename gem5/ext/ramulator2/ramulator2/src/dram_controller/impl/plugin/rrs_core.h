@@ -192,11 +192,16 @@ class RrsCore {
       res.steps.push_back({Step::Remove, bank, a, b, false});
     }
 
+    // A bank cannot hold more pairs than it has rows to pair: a table sized
+    // for a low threshold can be larger than that, and would run out of
+    // partners before it ever filled, so it counts as full earlier.
+    int capacity() const { return std::min(m_cfg.rit_entries, m_cfg.rows - 4); }
+
     // A full table first undoes one previous-epoch pair that the tracker does
     // not hold (lazy eviction, as the paper describes, but on demand).
     void make_room(int bank, Result& res) {
       Bank& b = m_bank[bank];
-      if ((int) b.rit.size() < m_cfg.rit_entries) return;
+      if ((int) b.rit.size() < capacity()) return;
       std::vector<int> candidates;
       for (const auto& e : b.rit) {
         if (!e.second.lock && !b.hrt.count(e.first)

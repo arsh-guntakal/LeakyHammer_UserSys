@@ -226,6 +226,27 @@ def test_a_full_table_first_undoes_an_unlocked_pair_the_tracker_does_not_hold(
     assert int(s.ask("size 0")[0][1]) <= 4
 
 
+@pytest.mark.regression
+@pytest.mark.integration
+def test_a_table_larger_than_the_bank_still_evicts_before_rows_run_out(
+    session: Callable[[], Session],
+) -> None:
+    """A table sized beyond the row count evicts old pairs instead of failing.
+
+    A long hammer on a bank whose table is bigger than its rows (the sizing at
+    a low threshold) ended with "no row left to swap with", because the table
+    only evicted when it reached its own size, which is never.
+    """
+    s = session()
+    s.ask(init(rows=20, rit=100, hrt=100, banks=1))
+    out: List[List[str]] = []
+    for _epoch in range(6):
+        out += hammer(s, 1, 12)
+        s.ask("epoch")
+    assert not any(line[0] == "error" for line in out)
+    assert int(s.ask("size 0")[0][1]) <= 16
+
+
 @pytest.mark.integration
 def test_a_full_table_of_locked_pairs_cannot_take_a_swap(
     session: Callable[[], Session],
