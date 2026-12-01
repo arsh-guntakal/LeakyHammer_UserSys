@@ -108,6 +108,27 @@ swap traffic included, counted independently of the tracker. The plugin also cou
 disagreements between the address mapper's table and the core's after every change
 (`srs_table_mismatches`, required to be 0 and 0 in every traced run).
 
+## A long worst-case hammer, audited
+
+`attacks/audit` hammers N rows of one bank for 900,000 accesses on two cores
+(about 240 ms, three to four epochs), with the tables sized for T_S 50. The
+plugin counts activations of each physical row independently of its tracker
+(`srs_audit_max_row`, `srs_audit_max_victim`):
+
+| Rows hammered | Swaps | Most activations of one physical row | Most on one victim row |
+|---|---|---|---|
+| 1 | 35,997 | 104 | 156 |
+| 2 | 35,991 | 55 | 110 |
+| 8 | 35,976 | 104 | 156 |
+| 64 | 35,712 | 104 | 154 |
+
+The same hammer on RRS reaches 8,731 on one row (`docs/fidelity/rrs.md`), because
+re-swaps keep activating the pair's home rows; SRS never swaps a pair back
+inside an epoch, so the count stays at about two swap intervals. This is the
+property the SRS paper claims over RRS and the model shows it. The peak is about two to three times T_S; why it is not exactly T_S
+(swap traffic and the swap's own latency window) was not decomposed, and the
+paper's safe margin was not checked against it.
+
 ## Do the tests notice a broken core?
 
 `tools/mutate tests/mutants/srs_core.yaml` applies 12 deliberate bugs to
