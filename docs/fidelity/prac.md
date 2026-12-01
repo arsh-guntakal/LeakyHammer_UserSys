@@ -96,6 +96,25 @@ Without noise nothing moves. With noise the channel is clearer; I did not isolat
 why (four patterns, one noise-rate set). The report's PRAC noise numbers
 (13.5 Kbps) were measured with the long row cycle.
 
+## A long worst-case hammer, audited
+
+The plugin records the most activations any row had received since its last
+mitigation (`prac_peak_count`). A guest program that hammers N rows of one bank
+round-robin (`attacks/audit`, 900,000 accesses, 134 ms: four refresh windows, so
+the 32 ms counter reset happens several times) with N_BO 128 gives:
+
+| Rows hammered | Back-offs | Peak count of one row |
+|---|---|---|
+| 2 | 3,527 | 128 |
+| 16 | 3,516 | 129 |
+| 128 | 3,456 | 129 |
+
+The peak is N_BO or N_BO + 1, never more, so the counter bound the protocol is
+for holds in this model against this attacker. (The specification allows up to
+three activations inside the 180 ns alert window; this attacker's accesses are a
+flush-and-load round trip apart, so it gets at most one in. An attacker that
+issues several at once is not tested here.)
+
 ## Deviations, on purpose or inherited
 
 | Specified | Here | Consequence |
