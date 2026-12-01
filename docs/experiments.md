@@ -90,7 +90,7 @@ end-to-end test assert the first two rows):
 
 | Defense | Sent | Decoded | Bit errors |
 |---|---|---|---|
-| DREAM-C | `UTECE` | `TTE??` | 7 / 40 |
+| DREAM-C | `UTECE` | `?TE??` | 9 / 40 |
 | RFM | `MICRO` | `MICRO` | 0 / 40 |
 | PRAC | `MICRO` | `MICRO` | 0 / 40 |
 | RRS | `MICRO` | `??? ?` | 16 / 40 |

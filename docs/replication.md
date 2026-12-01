@@ -35,7 +35,7 @@ and 3 GB per simulation, about an hour at `-j 34`) and prints Table 1.
 | **DREAM-C** (T_TH=40) baseline BER / baseline cap / noise cap | 0.478 / 0.067 / 0.130 | 0.248 / 9.19 / 8.56 | **differs on purpose**: the report's attack was defective (below) |
 | **RRS** raw / baseline BER / baseline cap / noise cap | 46.12 / 0.42 / 0.85 / 0.91 | 46.01 (46.19 noisy) / 0.431 / 0.635 / 0.738 | approximate, not exact |
 | POC, PRAC and RFM | `MICRO`, 0/40 | `MICRO`, 0/40 | exact |
-| POC, DREAM-C | `d??&L`, 18/40 | `TTE??`, 7/40 | **differs on purpose** |
+| POC, DREAM-C | `d??&L`, 18/40 | `?TE??`, 9/40 | **differs on purpose** |
 | POC, RRS | `HT STX STX @ @`, 14/40 | `??? ?`, 16/40 | **not reproduced** |
 
 PRAC and RFM still match the report. DREAM-C and RRS do not support the
