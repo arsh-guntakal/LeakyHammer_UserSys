@@ -59,7 +59,8 @@ bool LinearMapperBase_with_rit::is_rit_full(int flat_bank_id){
 
 // check if the entry is locked
 bool LinearMapperBase_with_rit::is_rit_locked(int flat_bank_id, int src_row){
-  return m_row_indirection_table[flat_bank_id][src_row].lock;
+  auto it = m_row_indirection_table[flat_bank_id].find(src_row);
+  return it != m_row_indirection_table[flat_bank_id].end() && it->second.lock;
 }
 
 // performs the indirection if the row is in the RIT

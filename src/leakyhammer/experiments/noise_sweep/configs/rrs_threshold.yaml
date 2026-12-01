@@ -1,7 +1,11 @@
 # RRS swap-threshold sweep: the report's two values (40 is the attacker's
-# best case). 32 simulations.
+# best case). The tracker and table are sized for each threshold as the paper
+# does: 1.365 M activations per epoch / threshold, and four table entries per
+# tracker entry. 32 simulations.
 patterns: ["0x00", "0x55", "0xAA", "0xFF"]
 msg_bytes: 100
 variants:
-  - {defense: rrs, overrides: {rss_threshold: 40}}
-  - {defense: rrs, overrides: {rss_threshold: 50}}
+  - defense: rrs
+    overrides: {rss_threshold: 40, num_hrt_entries: 34134, num_rit_entries: 136532}
+  - defense: rrs
+    overrides: {rss_threshold: 50, num_hrt_entries: 27307, num_rit_entries: 109228}

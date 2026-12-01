@@ -90,6 +90,10 @@ Ramulator (1529, identical per pattern). None reaches 1530, so some original
 input is unrecovered. Capacity near BER 0.5 is very sensitive to a few bits, so
 0.069 against 0.067 is the same measurement, not a different result.
 
+> The RRS numbers below were measured with the plugin as of the organizing
+> change. The plugin has since been corrected against the paper and now gives a
+> different channel (see [fidelity/rrs.md](fidelity/rrs.md)).
+
 **RRS: close, not exact.** The report's RRS numbers (raw 46.12 Kbps, BER 0.42,
 capacity 0.85 and 0.91) are matched in raw rate and roughly in BER, not in
 capacity, and its proof of concept decodes 14 of 40 bits wrong where this gets 16.

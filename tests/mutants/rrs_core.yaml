@@ -1,0 +1,57 @@
+# Deliberate bugs in RRS's core. Each must make tests/test_rrs_core.py fail.
+# Not listed: dropping the partner != row test, which changes nothing: the
+# activated row is always tracked or in the table, and both are excluded anyway.
+header: gem5/ext/ramulator2/ramulator2/src/dram_controller/impl/plugin/rrs_core.h
+tests: [tests/test_rrs_core.py]
+mutants:
+  - name: swap-at-every-activation-past-the-threshold
+    old: "if (res.count % m_cfg.threshold != 0) return res;"
+    new: "if (res.count < m_cfg.threshold) return res;"
+  - name: tracker-counts-the-physical-row
+    old: "int tracked_row = pair == -1 ? row : pair;"
+    new: "int tracked_row = row;"
+  - name: spillover-replaces-the-wrong-entry
+    old: "if (e.second == b.spill) { victim = e.first; break; }"
+    new: "if (e.second == b.spill + 1) { victim = e.first; break; }"
+  - name: spillover-never-grows
+    old: "          b.spill++;\n          res.spill = b.spill;"
+    new: "          res.spill = b.spill;"
+  - name: partner-may-be-tracked
+    old: "if (!b.hrt.count(r) && !b.rit.count(r) && r != row && r != other) {"
+    new: "if (!b.rit.count(r) && r != row && r != other) {"
+  - name: partner-may-be-in-the-table
+    old: "if (!b.hrt.count(r) && !b.rit.count(r) && r != row && r != other) {"
+    new: "if (!b.hrt.count(r) && r != row && r != other) {"
+  - name: second-partner-may-repeat-the-first
+    old: "if (!b.hrt.count(r) && !b.rit.count(r) && r != row && r != other) {"
+    new: "if (!b.hrt.count(r) && !b.rit.count(r) && r != row) {"
+  - name: swapped-pairs-not-locked
+    old: "bk.rit[a] = {b, true};\n      bk.rit[b] = {a, true};"
+    new: "bk.rit[a] = {b, false};\n      bk.rit[b] = {a, false};"
+  - name: pair-is-one-directional
+    old: "      bk.rit[b] = {a, true};\n"
+    new: ""
+  - name: epoch-does-not-unlock
+    old: "for (auto& e : b.rit) e.second.lock = false;"
+    new: ";"
+  - name: epoch-does-not-clear-the-tracker
+    old: "        b.hrt.clear();\n        b.spill = 0;"
+    new: "        b.spill = 0;"
+  - name: eviction-takes-locked-pairs
+    old: "if (!e.second.lock && !b.hrt.count(e.first)"
+    new: "if (!b.hrt.count(e.first)"
+  - name: eviction-takes-tracked-pairs
+    old: "if (!e.second.lock && !b.hrt.count(e.first)\n            && !b.hrt.count(e.second.dst)) {"
+    new: "if (!e.second.lock) {"
+  - name: no-room-made
+    old: "if ((int) b.rit.size() < m_cfg.rit_entries) return;"
+    new: "return;"
+  - name: previous-epoch-re-swap-moves-the-displaced-row
+    old: "swap(bank, pair, dst, false, res);\n        insert(bank, pair, dst, res);"
+    new: "swap(bank, row, dst, false, res);\n        insert(bank, row, dst, res);"
+  - name: locked-re-swap-keeps-the-old-pair
+    old: "        remove(bank, row, pair, res);\n        swap(bank, row, dst0, false, res);"
+    new: "        swap(bank, row, dst0, false, res);"
+  - name: unswap-not-marked
+    old: "swap(bank, row, pair, true, res);\n        remove"
+    new: "swap(bank, row, pair, false, res);\n        remove"
