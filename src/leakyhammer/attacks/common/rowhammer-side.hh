@@ -64,7 +64,9 @@
 // 2000 / 7500. Don't be tempted to "go back" to those values — DRFMab now
 // lives where RFM does.
 #define DREAM_DRFMAB_CAP_NS   250     // Lower bound: above a normal row miss
+#ifndef DREAM_DRFMAB_UPPER_NS
 #define DREAM_DRFMAB_UPPER_NS 1300    // Upper bound: below a PRAC back-off / periodic stall
+#endif
 #define DREAM_ASSERT_THRESH   0       // (legacy boolean receiver — unused; v2 uses DREAM_DECODE_THRESH)
 #define DREAM_TXN_PERIOD      50000   // Window size (ns); only consulted as a default — actual matrix value is in run_config.py
 

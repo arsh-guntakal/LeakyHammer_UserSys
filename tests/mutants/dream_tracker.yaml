@@ -1,0 +1,43 @@
+# Deliberate bugs in DREAM-C's tracker. Each must make tests/test_dream_tracker.py fail.
+header: gem5/ext/ramulator2/ramulator2/src/dram_controller/impl/plugin/dream_tracker.h
+tests: [tests/test_dream_tracker.py]
+mutants:
+  - name: round-one-activation-late
+    old: "if (counter < m_cfg.threshold) {"
+    new: "if (counter <= m_cfg.threshold) {"
+  - name: counter-restarts-at-zero
+    old: "      counter = 1;\n      return res;"
+    new: "      counter = 0;\n      return res;"
+  - name: rate-limit-never-hits
+    old: "if (e.first == group) return true;"
+    new: "if (false) return true;"
+  - name: rate-limit-never-ages
+    old: "clk - q.front().second >= m_cfg.rmaq_age_clk"
+    new: "clk - q.front().second >= 1000000000000L"
+  - name: rate-limit-queue-never-evicts
+    old: "if ((int) q.size() >= m_cfg.rmaq_entries) q.pop_front();"
+    new: ""
+  - name: no-random-mask
+    old: "return low ^ m_mask[rank][bank][row / m_entries];"
+    new: "return low;"
+  - name: reset-one-interval-late
+    old: "while (clk - m_last_reset >= m_cfg.clk_per_entry_reset) {"
+    new: "while (clk - m_last_reset > m_cfg.clk_per_entry_reset) {"
+  - name: reset-skips-entries
+    old: "m_cursor[r] = (m_cursor[r] + 1) % m_entries;"
+    new: "m_cursor[r] = (m_cursor[r] + 2) % m_entries;"
+  - name: reset-does-not-clear
+    old: "m_dct[r][m_cursor[r]] = 0;"
+    new: "m_dct[r][m_cursor[r]] += 0;"
+  - name: gang-row-ignores-mask
+    old: ": idx ^ m_mask[rank][bank][segment];"
+    new: ": idx;"
+  - name: masks-of-a-bank-may-repeat
+    old: "} while (!unique);"
+    new: "} while (false);"
+  - name: skip-is-never-reported
+    old: "rmaq_hit_or_insert(rank, idx, clk) ? Action::Skip"
+    new: "rmaq_hit_or_insert(rank, idx, clk) ? Action::Mitigate"
+  - name: round-does-not-use-segment
+    old: "m_mask[rank][bank][row / m_entries]"
+    new: "m_mask[rank][bank][0]"
