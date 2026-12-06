@@ -54,9 +54,10 @@
 // WHAT WE INTENTIONALLY OMIT
 // --------------------------
 // Before each DRFMab, the paper has the MC issue 32 ACT+Pre+S commands to
-// populate the DAR of every bank. We don't model that explicitly because the
-// DDR5-VRR DRAM impl already accounts for the 280 ns rank-wide DRFMab stall,
-// which is the only effect a LeakyHammer attacker can observe through latency.
+// populate the DAR of every bank. We don't issue them: the DDR5-VRR DRAM impl
+// accounts for the 280 ns rank-wide DRFMab stall plus the `RFM: DRFM_sample_ns`
+// parameter (131 ns in dream.yaml, 411 ns per round as in the paper), which is
+// the only effect a LeakyHammer attacker can observe through latency.
 // If you ever need the DAR-populating overhead, inject those ACT+Pre+S
 // transactions through `m_ctrl->priority_send(...)` before the DRFMab.
 //
