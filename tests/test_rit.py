@@ -19,7 +19,7 @@ SOURCE_DIR = RAMULATOR_DIR / "src"
 def test_asking_whether_an_absent_row_is_locked_adds_nothing(
     tmp_path: Path,
 ) -> None:
-    """Asking about a row the table lacks reports "not locked" and adds no entry.
+    """Asking about a row the table lacks adds no entry to the table.
 
     Regression: "is_rit_locked" read the table with "operator[]", which inserts
     a default entry (destination row 0, unlocked) for a row it does not hold.
