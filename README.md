@@ -134,13 +134,15 @@ The replication in [docs/replication.md](docs/replication.md) next to the report
 | PRAC | 0.036 / 0.0356 | 30.36 / 30.36 | 13.47 / 13.47 | exact |
 | RFM | 0.000 / 0.0000 | 48.77 / 48.77 | 46.71 / 46.63 | baseline exact; noise within 0.2% |
 | DREAM-C (T_TH=40) | 0.478 / 0.4778 | 0.067 / 0.069 | 0.130 / 0.131 | close (1529 vs 1530 bit errors) |
-| RRS | 0.42 / 0.431 | 0.85 / 0.635 | 0.91 / 0.738 | approximate (before the plugin was corrected; see below) |
+| RRS (corrected plugin, T_S=50) | 0.42 / 0.113 | 0.85 / 23.59 | 0.91 / 6.92 | **differs**: the plugin was corrected against the paper (see below) |
 
 Each cell is *report / replicated*. The proofs of concept reproduce exactly for
-PRAC, RFM and DREAM-C (`MICRO`, `MICRO`, `d??&L` at 18/40); RRS gets 16/40 where
-the report has 14/40. The report's RFM baseline comes from an older code state
+PRAC, RFM and DREAM-C (`MICRO`, `MICRO`, `d??&L` at 18/40); RRS gets 10/40 (`?@B??`) where
+the report has 14/40 (16/40, `??? ?`, before the plugin was corrected). The report's RFM baseline comes from an older code state
 that was later reverted as broken (kept here as `rfm_prerevert`), and its RRS
-numbers could not be recovered from history; both are explained in
+numbers could not be recovered from history. The uncorrected plugin, which is
+the report's baseline, gave 0.431 / 0.635 / 0.738 (`docs/fidelity/rrs.md` shows which
+fix accounts for the change); both are explained in
 [docs/replication.md](docs/replication.md). The DREAM-C T_TH sweep is the
 `dream_threshold` config; its earlier results are in [docs/dream-c.md](docs/dream-c.md)
 and were not re-run.

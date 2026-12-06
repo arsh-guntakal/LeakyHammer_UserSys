@@ -33,13 +33,13 @@ and 3 GB per simulation, about an hour at `-j 34`) and prints Table 1.
 | **RFM** baseline BER / baseline capacity | 0.000 / 48.77 | 0.0000 / 48.769 | exact (from the legacy variant) |
 | **RFM** noise capacity | 46.71 | 46.63 | close (0.2% low) |
 | **DREAM-C** (T_TH=40) baseline BER / baseline cap / noise cap | 0.478 / 0.067 / 0.130 | 0.4778 / 0.069 / 0.131 | close (1529 vs 1530 bit errors) |
-| **RRS** raw / baseline BER / baseline cap / noise cap | 46.12 / 0.42 / 0.85 / 0.91 | 46.01 (46.19 noisy) / 0.431 / 0.635 / 0.738 | approximate, not exact |
+| **RRS** raw / baseline BER / baseline cap / noise cap | 46.12 / 0.42 / 0.85 / 0.91 | 48.16 (48.29 noisy) / 0.113 / 23.59 / 6.92 (corrected plugin; the uncorrected one gave 46.01 (46.19 noisy) / 0.431 / 0.635 / 0.738) | **differs**: the report's plugin was wrong |
 | POC, PRAC and RFM | `MICRO`, 0/40 | `MICRO`, 0/40 | exact |
 | POC, DREAM-C | `d??&L`, 18/40 | `d??&L`, 18/40 | exact |
-| POC, RRS | `HT STX STX @ @`, 14/40 | `??? ?`, 16/40 | **not reproduced** |
+| POC, RRS | `HT STX STX @ @`, 14/40 | `?@B??`, 10/40 (uncorrected plugin: `??? ?`, 16/40) | **not reproduced** |
 
 The conclusions hold throughout: PRAC and RFM leak, DREAM-C's channel is closed
-(about 0.1 Kbps, BER near 0.5), and RRS carries under 1 Kbps.
+(about 0.1 Kbps, BER near 0.5), and RRS carries under 1 Kbps with the plugin as the report used it (the corrected plugin carries about 23.6 Kbps without noise and 6.9 with it; see below).
 
 ## Where each number came from
 
@@ -91,11 +91,14 @@ input is unrecovered. Capacity near BER 0.5 is very sensitive to a few bits, so
 0.069 against 0.067 is the same measurement, not a different result.
 
 > The RRS numbers below were measured with the plugin as of the organizing
-> change. The plugin has since been corrected against the paper and now gives a
-> different channel (see [fidelity/rrs.md](fidelity/rrs.md)): at the swap
-> threshold 50 the baseline BER of the sweep falls from 0.43 to 0.11, so the
-> RRS channel is far less closed than the RRS figures in this file and in the
-> README say. Those figures reproduce the report, not the corrected plugin.
+> change, and are the baseline for the report's. The plugin has since been
+> corrected against the paper and gives a different channel (see
+> [fidelity/rrs.md](fidelity/rrs.md)): at the swap threshold 50 the baseline BER
+> of the sweep falls from 0.43 to 0.113 (capacity 0.62 to 23.6 Kbps; noisy
+> 0.426 to 0.281, 0.74 to 6.9 Kbps), so the RRS channel is far less closed than
+> the report's figures say. The ablation in that file attributes the change to
+> one fix, the swap size (half the bursts per swap): with only that fix undone
+> the BER is 0.431 again.
 
 **RRS: close, not exact.** The report's RRS numbers (raw 46.12 Kbps, BER 0.42,
 capacity 0.85 and 0.91) are matched in raw rate and roughly in BER, not in

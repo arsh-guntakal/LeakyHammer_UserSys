@@ -17,8 +17,8 @@ fidelity.
 | A swap starts each time a tracked row's count reaches a multiple of T_S, not only the first time (Sec. 4.2). | `count % rss_threshold == 0`. | The replay requires that every logged swap falls on an activation at a multiple of the threshold in the same bank and the same clock, and that no such activation of the sender's row goes unswapped. |
 | The swap partner is a uniformly random row of the same bank that the tracker and the table do not hold (Sec. 4.4). | `get_rand_row`: draws rows 0..rows-1 (it drew 0..rows, so row id 65,536 was possible), rejects tracked rows, table rows and the row itself, and the re-swap's second partner. | The replay checks every new swap's destination is in range, different, and not held (0 violations; `test_a_destination_the_tracker_holds_is_reported`). |
 | The Row-Indirection Table holds each swap as a pair (X to Y and Y to X); a request to a row in it goes to its partner; entries are locked until the epoch ends (Sec. 4.3). | `rit.cpp` `rit_insert_entry` (both directions, locked), `apply_indirection`. | The replay rebuilds the table from the plugin's own insert and remove lines: every insert equals a swap issued at that clock, every remove names a pair the table holds, and the table never exceeds its capacity. |
-| A full table evicts an unlocked (previous-epoch) tuple and undoes it with a swap (lazy eviction; Sec. 4.3-4.4). | `get_unswap_pair` + an unswap, then the new swap. | The runs with a small tracker and short epochs make 29 and 45 unswaps; the replay classifies each as a swap of a pair the table holds and removes the pair; counts match the plugin's `rss_num_unswaps` exactly. |
-| A row that is already swapped in this epoch is re-swapped: the tuple <X,Y> becomes <X,A> and <Y,B> with two new rows (Sec. 4.4). | The locked branch: two fresh swaps. The table now pairs X with A and Y with B, as the data moved (it paired X with B and Y with A). | 56 and 130 re-swaps in the small runs (`rss_num_reswaps`); the replay requires each table insert to equal a swap issued at that clock. |
+| A full table evicts an unlocked (previous-epoch) tuple and undoes it with a swap (lazy eviction; Sec. 4.3-4.4). | `make_room` (in `rrs_core.h`) + an unswap, then the new swap. | The runs with a small tracker and short epochs make 30 and 49 unswaps; the replay classifies each as a swap of a pair the table holds and removes the pair; counts match the plugin's `rss_num_unswaps` exactly. |
+| A row that is already swapped in this epoch is re-swapped: the tuple <X,Y> becomes <X,A> and <Y,B> with two new rows (Sec. 4.4). | The locked branch: two fresh swaps. The table now pairs X with A and Y with B, as the data moved (it paired X with B and Y with A). | 61 and 136 re-swaps in the small runs (`rss_num_reswaps`); the replay requires each table insert to equal a swap issued at that clock. |
 | The tracker is reset every epoch (64 ms, tREFW) and the table is unlocked (Sec. 4.1). | `m_clk % m_reset_period_clk == 0` (the clock is a `long`; it was an `int`, which overflows after about 1.3 s, and the table was unlocked once per bank). | `test_the_small_configurations_reach_every_table_path`: 3 to 4 epoch resets in the short-epoch runs, each on a multiple of the epoch length, after which the replayed tracker is empty. |
 | A swap moves the two rows through two row-sized buffers, 4 row transfers (Sec. 4.4); during it no request to the channel is served (Sec. 5.4). | `issue_swap`: reads of the source and the destination row, then writes to both, 64 bursts each (a row is 1024 columns / 16 per burst), as priority requests that the controller serves ahead of everything else. | 256 swap bursts per swap in every trace (`test_a_swap_moves_four_rows_of_bursts_and_stalls_the_channel`). |
 | Traffic the swap causes is not a user's activations: a swap happens once per T_S activations of a row (Sec. 4.5). | The plugin tags its requests (`source_id = -2`) and leaves them out of the tracker. It counted them: each swap added at least 16 counts to both rows, so a hot row swapped about every T_S - 16 activations and the new partner started warm. | The replay counts only the activations the plugin logs as counted; with swap traffic counted it would disagree with the logged counts, and it does not (0 differences). |
@@ -46,10 +46,11 @@ decision to the last burst, `SWAP-END` lines):
 | Swaps in the episode | Measured stall | Per swap | Paper |
 |---|---|---|---|
 | 1 | 2,035 ns | 2,035 ns | 1,460 ns |
-| 2 (a swap and an unswap or re-swap) | 4,126 ns | 2,063 ns | 2,920 ns |
+| 2 (a swap and an unswap or re-swap) | 4,129 ns | 2,064 ns | 2,920 ns |
 | 3 | 6,265 ns | 2,088 ns | |
 
-(129, 177 and 56 episodes of the tracked and the two small configurations.)
+(122, 179 and 63 episodes over the three traced runs: the tracked and the two small configurations.)
+
 A swap here takes 39% longer than the paper's analysis, and the command trace
 says why. Reads stream one burst per 8 clocks (5 ns), so the 128 reads of a
 swap take 0.64 us. Consecutive writes to one bank group are spaced 16 clocks
@@ -80,6 +81,29 @@ where a burst is 16 columns wide).
 | Hardware CAT structures, conflict-free by construction (Sec. 6). | Ideal associative tables (`unordered_map`). | The same behavior; the cost is not modelled. |
 | DDR4, 16 banks, 128 K rows. | DDR5, 64 banks, 64 K rows. | W stays about 1.36 M (tRC 46.9 ns). |
 
+## A fix in the shared address mapper
+
+`addr_mapper/impl/rit.cpp` is the mapper that PRAC and RFM load too
+(`RoBaRaCoCh_with_rit`), so the change to `is_rit_locked` needed checking against
+them. The old version read the table with `operator[]`, which inserts a
+default entry (destination row 0, unlocked) for a row the table does not hold.
+That entry would count against the table's capacity and redirect the row's
+later accesses to row 0. It is a real bug, but a latent one:
+
+- The only caller of `is_rit_locked` on this branch is `rrs.cpp`, and the old
+  plugin called it only after `check_rit` had found the row, so the entry
+  always existed. PRAC and RFM load the mapper but never call it.
+  `tests/test_rit.py` compiles the mapper and shows that the old code adds an
+  entry for an absent row and the new code does not; it fails on the old code
+  (measured: the old mapper reported a table of one entry after one query).
+- The new plugin also checks `check_rit` first, so it never asks about an absent
+  row either: the fix is hardening against a future caller, not a change in any
+  result.
+- Measured: the RFM and PRAC proofs of concept run against a Ramulator built
+  with the old `rit.cpp` and one built with the new give the same guest log and
+  the same simulator statistics (everything but host time and the process id).
+  So no other defense's results change.
+
 ## What a swap does to a row
 
 The paper counts the activations a swap adds to a row (its "latent" activations)
@@ -103,8 +127,27 @@ threshold says).
 
 ## A long worst-case hammer: the latent-activation weakness
 
-`attacks/audit` (it is not on this branch; the PRAC, SRS and DREAM-R fidelity branches add it) hammers N rows of one bank for 900,000 accesses on two cores
-(about 270 ms, four epochs), with the paper-sized tables for T_S 50:
+`attacks/audit` hammers N rows of one bank for 900,000 accesses on two cores
+(about 270 ms, four epochs), with the paper-sized tables for T_S 50. **The
+audit program is not on this branch**: the PRAC, SRS and DREAM-R fidelity
+branches add it (`attacks/audit`, an `audit` entry in `defenses.py`), and the
+figures below were measured with it before this branch was reviewed. They were
+not re-measured here; once those branches are merged they reproduce with
+
+```python
+import dataclasses
+from pathlib import Path
+from leakyhammer import sim
+from leakyhammer.defenses import get_defense
+
+rows = 8  # 1, 2, 8 and 64 in the table
+audit = dataclasses.replace(
+    get_defense("audit"), config_file="rrs.yaml", poc_options=f"{rows} 900000 1"
+)
+log = sim.poc(audit, Path("audit_out")).run()
+# read rss_num_swaps, rss_audit_max_row and rss_audit_max_victim from the log
+```
+
 
 | Rows hammered | Swaps | Most activations of one physical row | Most on one victim row |
 |---|---|---|---|
@@ -130,7 +173,7 @@ counts as full when it holds the bank's rows minus four
 
 ## Do the tests notice a broken plugin?
 
-`tools/mutate tests/mutants/rrs_core.yaml` applies 17 deliberate bugs to
+`tools/mutate tests/mutants/rrs_core.yaml` applies 18 deliberate bugs to
 `rrs_core.h`: a swap at every activation past the threshold, a tracker that counts
 the physical row, a spillover that never grows or replaces the wrong entry, a
 partner that may be tracked, in the table, or the same as the other new partner, a
@@ -141,7 +184,7 @@ first version of this check ran the mutants against the simulator-level tests an
 five of eleven survived (the tracker's spillover and key and the partner rules were
 invisible to them, because a 65,536-row bank almost never draws an excluded row), so
 the decisions moved into the core and its own tests, with a 12-row bank where
-exclusions matter. All 17 are killed (one more change, dropping the
+exclusions matter. All 18 are killed (the 18th, the table capped by the bank's rows, was added in review; an anchor of the eviction mutant had gone stale when the cap was added, so the tool stopped there before the review) (one more change, dropping the
 partner-differs-from-the-row test, changes nothing and is not listed).
 
 `tests/mutants/rrs.yaml` builds ten bugs of the plugin's adapter into the simulator
@@ -171,12 +214,43 @@ T_S 800) and sized by the paper's rule after. Capacity in Kbps:
 At T_S 50 the corrected plugin leaks far more than the report's measurement
 (0.43, a nearly closed channel, in `docs/replication.md`). The change comes from
 the plugin itself, not from a different attack: the sender and receiver are the
-same binaries. I did not isolate which of the fixes (half the bursts per swap,
-swap traffic no longer counted by the tracker, the re-swap's table pairs, the
-larger tracker) accounts for it. The plugin was then rewritten as a tested core
+same binaries. The ablation below isolates which fix accounts for it. The plugin
+was then rewritten as a tested core
 with an adapter, and the tracker's key changed to the program's row; **the sweep
 re-run on that final plugin gives the same numbers to the digit** (BER 0.113 and
 0.281 at T_S 50, 0.266 and 0.380 at T_S 40), so neither change moved the channel.
+
+### Which fix moves the channel (T_S 50)
+
+One simulator build with each fix behind a switch that puts the old behavior back
+(the switches are not in the tree; the library is `build/snap/ablate` of the
+working copy that measured this). The same four patterns and noise rates (0, 200,
+263, 325 ns), 16 runs each, T_S 50. "Noise" is the mean over the three noisy rates:
+
+| Plugin | Baseline BER | Noise BER |
+|---|---|---|
+| Corrected plugin (all fixes) | 0.113 | 0.281 |
+| minus the corrected swap size (4 x 64 bursts; back to 4 x 128) | **0.431** | **0.433** |
+| minus "swap traffic is not counted" (the tracker counts it again) | 0.117 | 0.291 |
+| minus the re-swap's pairing (table pairs X with B, Y with A again) | 0.113 | 0.281 |
+| minus "the tracker counts the program's row" (it counts the physical row) | 0.113 | 0.281 |
+| minus the paper's sizing (tracker 1,700, table 6,800) | 0.113 | 0.281 |
+| All five reverted | 0.432 | 0.426 |
+
+Only the burst count matters: putting back the doubled swap (twice as many bursts
+per row as a row has) alone returns the BER to the report's 0.43, and with it
+reverted the other four fixes together move nothing (0.432 / 0.426 against the
+report's 0.43 / 0.43). Counting the swap's own traffic changes the noisy runs a
+little and the quiet ones not at all; the other three reproduce the corrected
+plugin's results bit for bit, which is expected for this attack, whose sender
+hammers one row that the tracker never overflows and that is swapped once per
+T_S activations whichever way the pairs are installed. Those fixes are about
+fidelity to the paper (and the audit above), not about this channel. I did not
+investigate why a swap twice as long closes the channel; the doubled swap stalls
+the channel about twice as long (roughly 4 us rather than 2 us, from the 2,035 ns
+measured above), which is all the measurement shows. The leave-one-out runs are one
+at a time from the corrected plugin; the five-way run is the old plugin's
+behavior in the corrected code, and it matches the original measurement.
 
 Four data patterns are few, and the report's four (0x00, 0x55, 0xAA, 0xFF) are
 the friendliest. Eight more (0x0F, 0xF0, 0x33, 0xCC, 0x01, 0x80, 0x7E, 0x81, same
@@ -204,7 +278,7 @@ with that in mind.
 ```
 uv run pytest tests/test_rrs_core.py tests/test_rrs_trace.py   # 31 tests, seconds
 uv run pytest tests/test_rrs.py                       # 3 simulator runs, ~20 s
-uv run python tools/mutate tests/mutants/rrs_core.yaml   # 17 mutants of the core
+uv run python tools/mutate tests/mutants/rrs_core.yaml   # 18 mutants of the core
 uv run python -m leakyhammer.experiments.noise_sweep.run --config rrs_threshold -j 32
 ```
 

@@ -55,7 +55,9 @@ It was then checked against the paper (`docs/fidelity/rrs.md`) and changed:
 - `src/dram_controller/impl/plugin/rh_audit.h`: counts activations per physical
   row, independently of the tracker.
 - `src/addr_mapper/impl/rit.cpp`: `is_rit_locked` no longer inserts an entry
-  for an absent row.
+  for an absent row (a latent bug: no caller asked about one; PRAC and RFM load
+  the mapper but never call it, and their results are unchanged;
+  `tests/test_rit.py`).
 - `configs/rhsc/ramulator/rrs.yaml`: tracker and table sized by the paper's
   rule for the threshold.
 
