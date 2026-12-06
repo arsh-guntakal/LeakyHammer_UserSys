@@ -119,7 +119,7 @@ issues several at once is not tested here.)
 
 | Specified | Here | Consequence |
 |---|---|---|
-| Counters reset every tREFW (32 ms): the TPRAC paper's evaluation default; the first paper does not describe a reset. | Every counter clears once per `reset_period_ns` (32 ms, new; it never reset before). | None for runs shorter than tREFW, which is all of them here. |
+| Counters reset every tREFW (32 ms): the TPRAC paper's evaluation default; the first paper does not describe a reset. | Every counter clears once per `reset_period_ns` (32 ms, new; it never reset before). | None for runs shorter than tREFW, which is every attack run here; only the long audit above spans several windows. |
 | The counter is read-modify-written at precharge. | Incremented at the ACT. | A shift of one tRAS in when a count is reached. |
 | An RFM refreshes four victim rows. | Only the counter reset and the stall. | The receiver sees the stall, not the rows refreshed. |
 | The spec lets the controller use up to 3 activations in the ABO window. | The scheduler refuses any command that cannot finish before the recovery, which leaves 0 in the proof of concept. | Fewer activations leak into the window than the spec allows; the controller design matches the first paper's ("delay requests that cannot be served within the window"). |

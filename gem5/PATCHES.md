@@ -45,9 +45,16 @@ the DREAM-C work:
   scheduler, ported from the TPRAC authors' artifact (listed in
   `src/dram_controller/CMakeLists.txt`; see `docs/tprac.md`).
 - `src/dram/impl/DDR5-VRR.cpp`: a comment (see `docs/dream-c.md` for why the
-  DRFM timing inflation was reverted), and a start-up print of the effective
-  `nRAS`, `nRP`, `nRC`, `nRTP` and `nWR`, so a run's log records the timings
-  PRAC changes (`docs/fidelity/prac.md`). The print does not change results.
+  DRFM timing inflation was reverted); PRAC's row-cycle timings (`nRAS`, `nRP`,
+  `nRC`, `nRTP`, `nWR`) are assigned the specified values instead of raised
+  with `max()` (this changes results: `docs/fidelity/prac.md`); and a start-up
+  print of the effective values, so a run's log records them.
+- `src/dram_controller/impl/plugin/prac/prac.cpp`: `reset_period_ns` (every
+  counter clears once per tREFW; set to 32 ms in `prac.yaml` and `tprac.yaml`)
+  and the `prac_peak_count` / `prac_peak_at_mitigation` statistics.
+- `src/dram_controller/impl/plugin/rh_audit.h`: a standalone RowHammer
+  auditor, header only, driven by `tests/test_rh_audit.py`; no plugin includes
+  it yet.
 
 `rrs.cpp` (Randomized Row-Swap) came with the original LeakyHammer artifact.
 

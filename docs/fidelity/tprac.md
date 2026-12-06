@@ -61,7 +61,7 @@ sent 0x00 / 0x55 / 0xFF.
 | 222 | 0.270 (7.6 Kbps) | 1442 ns | 0.381 (2.0 Kbps) | 0.68 / 0.79 / 0.92 |
 | 80 | 0.050 (34.1 Kbps) | 974 ns | 0.465 (0.2 Kbps) | 0.91 / 0.95 / 0.98 |
 
-Reading it, without more than four patterns per cell supports:
+Reading it, claiming no more than four patterns per cell support:
 
 - **The back-off is gone.** Every TPRAC run has 0 back-offs. PRAC's channel is
   open at N_BO 80 (BER 0.05), partly open at 222, and limited by the attack at

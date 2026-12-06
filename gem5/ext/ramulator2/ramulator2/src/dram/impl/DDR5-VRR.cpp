@@ -525,10 +525,10 @@ class DDR5VRR : public IDRAM, public Implementation {
 
       if (prac_enabled) {
         std::cout << "[Ramulator::DDR5-VRR] <PRAC ENABLED> Timings are updated automatically. " << std::endl;
-        // The row-cycle timings of PRAC (JEDEC 79-5C, Table 343; the TPRAC paper's
-        // Table 3): some are longer than the speed bin's and some shorter, so they
-        // are assigned, not raised with max(), which left tRAS, tWR and tRTP at the
-        // speed bin's longer values and the row cycle 32% too long.
+        // The row-cycle timings of PRAC (JEDEC 79-5C, Table 343): some are
+        // longer than the speed bin's and some shorter, so they are assigned,
+        // not raised with max(), which left tRAS, tWR and tRTP at the speed
+        // bin's longer values and the row cycle 32% too long.
         m_timing_vals("nRAS") = JEDEC_rounding_DDR5(16, tCK_ps);
         m_timing_vals("nRP") = JEDEC_rounding_DDR5(36, tCK_ps);
         m_timing_vals("nRC") = JEDEC_rounding_DDR5(52, tCK_ps);
