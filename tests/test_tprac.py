@@ -194,6 +194,9 @@ def _traced_poc(out_dir: Path, window_ns: int, prac_debug: bool) -> Path:
 class Traces:
     """The traced runs: the default window, the paper's, and a no-RFM control.
 
+    - default (TbRfmTrace): the run at the default window (3900 ns).
+    - paper (TbRfmTrace): the run at the paper's window for a threshold of 1024.
+    - control (TbRfmTrace): the run whose window fires no RFM.
     - default_log (Path): the default run's log, which also traces PRAC.
     """
 

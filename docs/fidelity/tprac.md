@@ -73,7 +73,7 @@ a different pairing again.
 
 ```
 uv run tools/compile-attacks tprac            # TPRAC's programs (PRAC's sources)
-uv run pytest tests/test_tprac.py             # 7 unit tests, then 4 simulator runs (~2 min)
+uv run pytest tests/test_tprac.py             # 7 unit tests, then 4 tests on 3 simulator runs (~2 min)
 ```
 
 The simulator-level tests run the TPRAC proof of concept three times with the
