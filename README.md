@@ -23,7 +23,7 @@ src/leakyhammer/        importable Python + the C++ programs run on the simulato
     attacks/              guest-side C++ per defense, and the code that builds it
     experiments/<name>/   programs that produce results (see below)
 tests/                  unit, integration and experiment tiers
-tools/                  build, compile-attacks, lint, gem5-diff
+tools/                  build, compile-attacks, lint, gem5-diff, mutate
 docs/                   how-tos and the historical project notes
 ```
 

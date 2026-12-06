@@ -14,7 +14,7 @@ command, runs the tests, and restores the file (and rebuilds) afterwards.
 Examples:
     tools/mutate tests/mutants/dream_r_core.yaml
     tools/mutate tests/mutants/dream_r_core.yaml --only atm-at-threshold
-    tools/mutate tests/mutants/rrs.yaml    # rebuilds the simulator for each mutant
+    tools/mutate tests/mutants/srs.yaml    # rebuilds the simulator per mutant
 """
 
 import argparse
@@ -41,7 +41,7 @@ def load_spec(path: Path) -> Dict[str, Any]:
 
 
 def run_in_place(spec: Dict[str, Any], mutant: Dict[str, str]) -> bool:
-    """Returns True if the tests fail on the mutant, built into the simulator."""
+    """Returns True if the tests fail on the mutant built into the simulator."""
     source = paths.REPO_ROOT / spec["header"]
     original = source.read_bytes()
     crlf = b"\r\n" in original
@@ -60,8 +60,9 @@ def run_in_place(spec: Dict[str, Any], mutant: Dict[str, str]) -> bool:
             spec["build"], cwd=paths.REPO_ROOT, capture_output=True, text=True
         )
         if build.returncode != 0:
+            tail = build.stdout[-800:]
             raise ValueError(
-                f"mutant '{mutant['name']}' does not build:\n{build.stdout[-800:]}"
+                f"mutant '{mutant['name']}' does not build:\n{tail}"
             )
         done = subprocess.run(
             ["pytest", "-q", "-p", "no:cacheprovider", *spec["tests"]],
