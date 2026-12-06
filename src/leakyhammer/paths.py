@@ -26,6 +26,17 @@ REPO_ROOT = _repo_root()
 GEM5_DIR = REPO_ROOT / "gem5"
 """The vendored gem5 (+ Ramulator2) tree. See "gem5/PATCHES.md"."""
 
+PLUGIN_SRC_DIR = Path(
+    os.environ.get(
+        "LEAKYHAMMER_PLUGIN_SRC",
+        GEM5_DIR / "ext" / "ramulator2" / "ramulator2" / "src",
+    )
+)
+"""Ramulator2's source root, which the header-only tests compile against.
+
+"tools/mutate" points it at a copy with one deliberate bug to check that the
+tests notice."""
+
 GEM5_BIN = GEM5_DIR / "build" / "X86" / "gem5.opt"
 """The simulator binary produced by "tools/build"."""
 

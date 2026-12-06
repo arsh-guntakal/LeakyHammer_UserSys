@@ -1,0 +1,8 @@
+# DREAM-C at sharing 4 and 8 (T_TH 250 and 500) attacked with a window of 100 us:
+# a sharing-k round stalls the rank for k x 411 ns, and the 20 us window of the
+# default attack holds only a round or two. 32 simulations.
+patterns: ["0x00", "0x55", "0xAA", "0xFF"]
+msg_bytes: 100
+variants:
+  - {defense: dream_k4_w100, overrides: {threshold: 250, vertical_sharing: 4, gang_size: 128, seed: 42}}
+  - {defense: dream_k8_w100, overrides: {threshold: 500, vertical_sharing: 8, gang_size: 256, seed: 42}}
