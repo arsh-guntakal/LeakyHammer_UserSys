@@ -45,6 +45,7 @@ for your own scheduler.
 | `rrs_threshold` | 32 | RRS's swap threshold in 40/50 |
 | `srs_threshold` | 32 | SRS's swap threshold in 40/50, RRS's receiver |
 | `srs_low_threshold` | 32 | the same, with a receiver that accepts a single swap's stall |
+| `srs_low_wide` | 32 | `srs_low` at T_S 50 over eight more data patterns |
 | `report` | 68 | The measurements behind the report's Table 1 (see `docs/replication.md`) |
 
 Keys: `variants` (a `defense`, optional plugin `overrides`, optional

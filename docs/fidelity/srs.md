@@ -17,7 +17,7 @@ numbers may differ slightly in the published version.
 | **Swap-only**: a row hit again is swapped with a new random row and the earlier swap is not undone; "RIT tuples have no fixed pairs", so the aggressor's original row is activated once, not once per round (Sec. 5). | `activate` makes one swap per trigger and never an unswap. | `test_a_row_hit_again_is_swapped_again_without_undoing_the_first`: one swap per trigger, none a place-back. In every simulator run most swaps move a row an earlier swap of the epoch had already moved (47 of 49 in the tracked run), with no undo (`test_a_row_hit_again_is_swapped_again_and_never_unswapped`). |
 | The table has a real half (a row to where it is) and a mirrored half (a place to the row there); a second swap of A, now at B, with C gives A at C, C at B, B at A (Fig. 9). | `SrsCore` keeps `real` and `mirror`; a swap trades the contents of two physical rows. | `test_the_papers_example_of_a_second_swap_makes_a_three_row_chain` checks exactly the paper's example; `test_the_table_stays_a_permutation_through_many_swaps` checks logical-to-physical and back is the identity for every row after hundreds of swaps. The replay checks that every table change the plugin makes equals the permutation the logged data movement produces. |
 | A lock bit is set on the entries a swap touches and cleared when the epoch ends; only previous-epoch (unlocked) entries are evicted (Sec. 5). | `Entry::lock`, `new_epoch()`. | `test_entries_a_swap_touches_are_locked_until_the_epoch_ends`; the replay flags a place-back of a row moved in the current epoch (`test_a_place_back_of_a_row_moved_this_epoch_is_reported`) and finds none. |
-| Eviction is lazy: periodically, one previous-epoch entry is put back, at a rate of the epoch divided by the number of entries (Sec. 6). | `lazy()`, called every `epoch / num_hrt_entries` (or `lazy_period_ns`); one unlocked entry per bank moves toward home. An eager place-back is the fallback when a swap finds no room. | `test_the_lazy_place_back_moves_one_previous_epoch_entry_per_bank_per_call`, `test_lazy_place_back_eventually_restores_every_row`, `test_a_swap_with_no_room_first_places_back_an_unlocked_entry`; in the short-epoch runs 95 and 185 place-backs happen, each on the lazy period and each of an unlocked row. |
+| Eviction is lazy: periodically, one previous-epoch entry is put back, at a rate of the epoch divided by the number of entries (Sec. 6). | `lazy()`, called every `epoch / num_hrt_entries` (or `lazy_period_ns`); one unlocked entry per bank moves toward home. An eager place-back is the fallback when a swap finds no room. | `test_the_lazy_place_back_moves_one_previous_epoch_entry_per_bank_per_call`, `test_lazy_place_back_eventually_restores_every_row`, `test_a_swap_with_no_room_first_places_back_an_unlocked_entry`; in the short-epoch runs 95 and 180 place-backs happen, each on the lazy period and each of an unlocked row. |
 | The tracker counts the row the program addressed, so a row keeps its count when it moves (the tracker and the table see the original address in parallel). | `activate()` translates the activated physical row back to its logical row and counts that; the swap acts on the physical row. | The replay counts the logical row from the permutation it rebuilds and finds no difference; the debug log carries both rows. |
 | The partner is a random row of the bank (the SRS paper says no more; RRS excludes rows the tracker or table holds, and this follows RRS). | `random_row`: in range, not the row, not tracked, not displaced. | `test_the_partner_is_never_the_row_itself_tracked_or_displaced`; the replay checks every logged partner. |
 | The tracker is reset every epoch (64 ms). | `m_clk % reset_period_clk`; the clock is a `long`. | 3 to 4 resets in the short-epoch runs, each on a multiple of the epoch. |
@@ -71,8 +71,9 @@ spaced 16 clocks (10 ns) by the DDR5-3200AN timing, twice a read burst: 128 read
 ## Does the attack work?
 
 The noise sweep (`srs_threshold`: four data patterns of 100 bytes, baseline and
-three noise rates), run with RRS's receiver unchanged, gives BER exactly 0.5000 in
-every cell at T_S 40 and 50. **That is not a closed channel**: the RRS receiver
+three noise rates), run with RRS's receiver unchanged, gives a mean BER of exactly
+0.5000 in every cell at T_S 40 and 50 (the receiver reads all zeros: BER 0 for
+0x00, 0.5 for 0x55 and 0xAA, 1 for 0xFF). **That is not a closed channel**: the RRS receiver
 counts only latencies above a 3,000 ns floor, and SRS's swaps are always single,
 each stalling the channel for about 2,040 ns, under the floor. RRS passes it
 because its re-swaps queue two or three swaps together (4 to 6 us). The check the
@@ -81,15 +82,16 @@ can see, and with the floor lowered to 1,500 ns it sees a channel.
 
 `srs_low` is that receiver as a tracked attack variant (the floor is a build
 constant, `RRS_SWAP_CAP_NS=1500`; the sender and everything else are the same).
-`srs_low_threshold` (four patterns, baseline and three noise rates) and eight more
-patterns (0x0F, 0xF0, 0x33, 0xCC, 0x01, 0x80, 0x7E, 0x81) at T_S 50:
+`srs_low_threshold` (four patterns, baseline and three noise rates) and
+`srs_low_wide` (eight more patterns, 0x0F, 0xF0, 0x33, 0xCC, 0x01, 0x80, 0x7E,
+0x81, at T_S 50):
 
 | T_S | Patterns | Baseline BER | Baseline capacity | Noise BER | Noise capacity |
 |---|---|---|---|---|---|
-| 40 | 4 | 0.212 | 12.4 Kbps | 0.223 | 11.4 Kbps |
-| 50 | 4 | 0.146 | 19.5 Kbps | 0.169 | 16.7 Kbps |
-| 50 | 8 more | 0.133 | 21.2 Kbps | 0.137 | 20.7 Kbps |
-| 50 | all 12 | 0.137 | 20.6 Kbps | 0.147 | 19.4 Kbps |
+| 40 | 4 | 0.212 | 12.4 Kbps | 0.208 | 12.8 Kbps |
+| 50 | 4 | 0.146 | 19.5 Kbps | 0.159 | 18.0 Kbps |
+| 50 | 8 more | 0.133 | 21.3 Kbps | 0.137 | 20.7 Kbps |
+| 50 | all 12 | 0.137 | 20.7 Kbps | 0.144 | 19.8 Kbps |
 
 The channel is the same size with and without noise, and it is open for every
 pattern (the four-pattern BERs at T_S 50 are 0.000 for 0x00, 0.244 for 0x55 and
@@ -178,6 +180,8 @@ all 7 are killed.
 uv run pytest tests/test_srs_core.py tests/test_srs_trace.py   # 28 tests, seconds
 uv run pytest tests/integration/test_srs.py                                # 3 simulator runs, ~25 s
 uv run python -m leakyhammer.experiments.noise_sweep.run --config srs_threshold -j 32
+uv run python -m leakyhammer.experiments.noise_sweep.run --config srs_low_threshold -j 32
+uv run python -m leakyhammer.experiments.noise_sweep.run --config srs_low_wide -j 32
 ```
 
 SRS has no attack of its own: `defenses.py` runs RRS's programs under it
