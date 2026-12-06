@@ -154,14 +154,14 @@ all 7 are killed.
 - **The security result** (time to break above 2 years at T_RH 4,800, against
   4 hours for RRS) and its analytic model (Eq. 1 to 11).
 - **Performance** (Fig. 12; the paper's 0.7% Scale-SRS slowdown).
-- **Mutation testing of the plugin and the simulator-level replay.** The core is
-  mutation-tested (above); the replay is exercised on synthetic good and bad logs
-  (`tests/test_srs_trace.py`).
+- **Mutation testing of the replay itself.** The core and the plugin's adapter are
+  mutation-tested (above); the replay checker is exercised on synthetic good and
+  bad logs (`tests/test_srs_trace.py`).
 
 ## Reproducing
 
 ```
-uv run pytest tests/test_srs_core.py tests/test_srs_trace.py   # 24 tests, seconds
+uv run pytest tests/test_srs_core.py tests/test_srs_trace.py   # 28 tests, seconds
 uv run pytest tests/test_srs.py                                # 3 simulator runs, ~25 s
 uv run python -m leakyhammer.experiments.noise_sweep.run --config srs_threshold -j 32
 ```

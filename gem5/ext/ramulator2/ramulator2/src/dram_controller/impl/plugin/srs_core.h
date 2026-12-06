@@ -15,7 +15,7 @@
 //    row is activated once, not once per round (Sec. 5).
 //  - The table is two halves, the real table (a row to where it is) and the
 //    mirrored one (a place to the row that is there); together they are a
-//    permutation of the bank's rows (Fig. 9).
+//    permutation of the bank's rows.
 //  - A lock bit is set on every entry a swap touches and cleared when the
 //    epoch ends; only unlocked (previous-epoch) entries are ever placed back.
 //  - Placing back is lazy: one entry per bank every epoch / entries cycles,
@@ -99,8 +99,9 @@ class SrsCore {
     int capacity() const { return m_cfg.rit_entries / 2; }
 
     // Counts one activation of a physical row, for the logical row that lives
-    // there. At a multiple of the threshold the row is swapped with a random one, once (never undoing an earlier
-    // swap), after placing back an entry if the table has no room.
+    // there. At a multiple of the threshold the row is swapped with a random
+    // one, once (never undoing an earlier swap), after placing back an entry
+    // if the table has no room.
     Result activate(int bank, int row) {
       Result res;
       Bank& b = m_bank[bank];
