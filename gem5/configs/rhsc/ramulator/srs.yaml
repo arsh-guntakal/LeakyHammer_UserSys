@@ -1,0 +1,47 @@
+Frontend:
+  impl: GEM5
+  clock_ratio: 8
+
+MemorySystem:
+  impl: BHDRAMSystem
+  clock_ratio: 3
+
+  DRAM:
+    impl: DDR5-VRR
+    org:
+      preset: DDR5_16Gb_x8
+      channel: 1
+      rank: 2
+    timing:
+      preset: DDR5_3200AN 
+    RFM:
+      BRC: 2
+
+  BHDRAMController:
+    impl: BHDRAMController
+    BHScheduler:
+      impl: BHScheduler
+    RefreshManager:
+      impl: AllBank
+    RowPolicy:
+      impl: ClosedRowPolicy
+      cap: 16
+    plugins:
+      - ControllerPlugin:
+          impl: SRS
+          # Sized as the paper does for this threshold: the most activations a
+          # bank sees in an epoch (1.365 M) divided by swap_threshold, and four
+          # table entries (real plus mirrored, two tuples) per tracker entry.
+          num_hrt_entries: 27307
+          num_rit_entries: 109228
+          swap_threshold: 50
+          reset_period_ns: 64000000  # tREFW
+          # Time between the lazy place-backs; 0 is the paper's epoch divided by
+          # the number of tracker entries.
+          lazy_period_ns: 0
+          seed: 1337
+          debug: false
+
+
+  AddrMapper:
+    impl: RoBaRaCoCh_with_rit

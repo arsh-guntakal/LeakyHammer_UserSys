@@ -56,6 +56,14 @@ the DREAM-C work:
 - `src/dram/impl/DDR5-VRR.cpp`: DRFMsb is a per-bank command (its same-bank
   prerequisite deadlocked the controller); see `docs/fidelity/dream-r.md`.
 
+- `src/dram_controller/impl/plugin/srs.cpp` and `srs_core.h`: the SRS defense
+  (logic in the header, testable by `tests/test_srs_core.py`).
+- `src/dram_controller/impl/plugin/rh_audit.h` and `src/dram_controller/CMakeLists.txt`
+  (lists `srs.cpp`): a passive per-row activation counter the plugin reports as
+  `srs_audit_max_row` and `srs_audit_max_victim`.
+- `src/addr_mapper/impl/rit.{h,cpp}`: `rit_set` and `rit_erase`, single entries
+  without a pair, which a permutation table needs.
+
 `rrs.cpp` (Randomized Row-Swap) came with the original LeakyHammer artifact.
 It was then checked against the paper (`docs/fidelity/rrs.md`) and changed:
 

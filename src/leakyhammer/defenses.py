@@ -262,6 +262,34 @@ DEFENSES: Dict[str, Defense] = {
             poc_options="16 20000 1",
             roles=("poc_sender", "poc_receiver"),
         ),
+        # SRS has no attack of its own; it runs RRS's programs, which hammer two
+        # rows of one bank until the defense swaps them.
+        Defense(
+            name="srs",
+            config_file="srs.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 aa",
+            plugin_impl="SRS",
+            poc_message="MICRO",
+            attack_dir="rrs",
+            legacy_stem="rrs",
+        ),
+        # SRS with a receiver that accepts the 2 us stall of a single swap (the
+        # RRS receiver ignores anything under 3 us, and SRS never queues swaps
+        # together, so it cannot see SRS at all).
+        Defense(
+            name="srs_low",
+            config_file="srs.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 aa",
+            plugin_impl="SRS",
+            poc_message="MICRO",
+            attack_dir="rrs",
+            legacy_stem="rrs",
+            defines=("RRS_SWAP_CAP_NS=1500",),
+        ),
     )
 }
 """All defenses, keyed by name."""

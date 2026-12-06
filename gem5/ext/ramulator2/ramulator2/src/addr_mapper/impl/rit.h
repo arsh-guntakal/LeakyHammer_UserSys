@@ -39,6 +39,8 @@ class LinearMapperBase_with_rit : public IAddrMapper {
     bool is_rit_locked(int flat_bank_id, int src_row);
     void apply_indirection(Request& req);
     void rit_unlock();
+    void rit_set(int flat_bank_id, int src_row, int dst_row, bool lock);
+    void rit_erase(int flat_bank_id, int src_row);
     void rit_insert_entry(int flat_bank_id, int src_row, int dst_row);
     void rit_remove_entry(int flat_bank_id, int src_row, int dst_row);
     std::pair<int, int> get_unswap_pair(int flat_bank_id, const std::unordered_map<int, int>& exclusion_list);

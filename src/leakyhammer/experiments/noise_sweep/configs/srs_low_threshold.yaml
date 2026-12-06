@@ -1,0 +1,10 @@
+# SRS attacked by a receiver that accepts the stall of one swap (about 2 us; the
+# RRS receiver counts only stalls above 3 us, which SRS never produces). The same
+# thresholds and sizing as srs_threshold. 32 simulations.
+patterns: ["0x00", "0x55", "0xAA", "0xFF"]
+msg_bytes: 100
+variants:
+  - defense: srs_low
+    overrides: {swap_threshold: 40, num_hrt_entries: 34134, num_rit_entries: 136532}
+  - defense: srs_low
+    overrides: {swap_threshold: 50, num_hrt_entries: 27307, num_rit_entries: 109228}
