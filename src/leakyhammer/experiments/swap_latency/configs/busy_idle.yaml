@@ -1,0 +1,15 @@
+# The mechanism on its own: a victim hammering every window against an idle
+# one. Four 20 us windows each, no background noise.
+variant:
+  defense: rrs
+  overrides:
+    rss_threshold: 50
+    # Log every swap and the row that triggered it. Printing only;
+    # it does not change simulated timing.
+    debug: true
+
+trace_len: 4
+
+profiles:
+  busy: "2222"
+  idle: "0000"

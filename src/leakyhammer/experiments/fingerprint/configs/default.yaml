@@ -1,0 +1,26 @@
+# A toy website-fingerprinting side channel on RRS.
+#
+# Each "profile" is a stand-in website: a per-window activation intensity
+# (0 idle, 1 one swap, 2 sustained), replayed by the victim. The spy recovers
+# a swap-count trace and a nearest-neighbour classifier maps it back to the
+# website. "idle" and "busy" are the validity controls (silence and a clear
+# positive). Each noise rate is one "visit", so a profile is seen several
+# times; the classifier is held out leave-one-out.
+variant:
+  defense: rrs
+  overrides:
+    rss_threshold: 50
+
+trace_len: 12
+
+profiles:
+  idle:  "000000000000"
+  busy:  "222222222222"
+  news:  "012012012012"
+  video: "221221221221"
+  mail:  "101101101101"
+  shop:  "210210210210"
+
+# 0 is a clean visit; the others are the RRS noise rates (activations per
+# window) used by the covert-channel noise runs.
+noise_rates: [0, 200, 263, 325]
