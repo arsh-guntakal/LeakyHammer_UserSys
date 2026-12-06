@@ -1,8 +1,9 @@
 # PRAC and TPRAC at the paper's pairings of back-off threshold and TB-Window,
 # attacked with a 100 us window so that the sender can reach the threshold (at
-# 481 or 995 the 25 us window of the default attack cannot). 80 simulations.
+# 481 or 995 the 25 us window of the default attack cannot). No noise: 16 simulations.
 patterns: ["0x00", "0x55", "0xAA", "0xFF"]
 msg_bytes: 100
+noise: false
 variants:
   - {defense: prac_w100, overrides: {PRAC.abo_threshold: 481}}
   - {defense: prac_w100, overrides: {PRAC.abo_threshold: 995}}
