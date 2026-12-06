@@ -121,7 +121,7 @@ listed. The auditor (`tests/mutants/rh_audit.yaml`) kills 5 of 5.
 ## Reproducing
 
 ```
-uv run pytest tests/test_dream_r_core.py tests/test_dream_r_trace.py   # 21 tests, seconds
+uv run pytest tests/test_dream_r_core.py tests/test_dream_r_trace.py   # 22 tests, seconds
 uv run pytest tests/test_dream_r.py                                    # 4 simulator runs, ~20 s
 ```
 

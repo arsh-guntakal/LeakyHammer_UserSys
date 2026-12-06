@@ -14,7 +14,7 @@
 // PARAMETERS (see dream_r.yaml)
 //   tracker         "para" or "mint".
 //   trh             The Rowhammer threshold to tolerate (default 2000). With ATM
-//                   the paper uses p = 1/99 and W = 99 at 2000 (Table 4); the
+//                   the paper uses p = 1/99 and W = 99 at 2000; the
 //                   rule is trh / 20 - 1, used unless para_p_inv / mint_window
 //                   is set (-1 derives it).
 //   atm_threshold   ATM-TH (default 20): more activations to a sampled row

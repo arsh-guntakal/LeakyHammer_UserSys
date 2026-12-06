@@ -43,9 +43,12 @@ the DREAM-C work:
   (listed in `src/dram_controller/CMakeLists.txt`).
 - `src/dram/impl/DDR5-VRR.cpp`: comment only; see `docs/dream-c.md` for why the
   DRFM timing inflation was reverted.
-
 - `src/dram_controller/impl/plugin/dream_r.cpp` and `dream_r_core.h`: the DREAM-R
-  defense (core logic in the header, testable by `tests/test_dream_r_core.py`).
+  defense (core logic in the header, testable by `tests/test_dream_r_core.py`),
+  and `rh_audit.h`, its independent count of unmitigated activations per row
+  (`tests/test_rh_audit.py`). `dream_r.cpp` is listed in
+  `src/dram_controller/CMakeLists.txt`; `configs/rhsc/ramulator/dream_r.yaml` is its
+  configuration.
 - `src/dram/impl/DDR5-VRR.cpp`: DRFMsb is a per-bank command (its same-bank
   prerequisite deadlocked the controller); see `docs/fidelity/dream-r.md`.
 
