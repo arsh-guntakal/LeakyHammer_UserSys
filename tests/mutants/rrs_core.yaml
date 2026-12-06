@@ -44,7 +44,7 @@ mutants:
     old: "if (!e.second.lock && !b.hrt.count(e.first)\n            && !b.hrt.count(e.second.dst)) {"
     new: "if (!e.second.lock) {"
   - name: no-room-made
-    old: "if ((int) b.rit.size() < m_cfg.rit_entries) return;"
+    old: "if ((int) b.rit.size() < capacity()) return;"
     new: "return;"
   - name: previous-epoch-re-swap-moves-the-displaced-row
     old: "swap(bank, pair, dst, false, res);\n        insert(bank, pair, dst, res);"
@@ -55,3 +55,6 @@ mutants:
   - name: unswap-not-marked
     old: "swap(bank, row, pair, true, res);\n        remove"
     new: "swap(bank, row, pair, false, res);\n        remove"
+  - name: table-capacity-ignores-the-bank-size
+    old: "return std::min(m_cfg.rit_entries, m_cfg.rows - 4);"
+    new: "return m_cfg.rit_entries;"
