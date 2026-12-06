@@ -133,7 +133,7 @@ The replication in [docs/replication.md](docs/replication.md) next to the report
 |---|---|---|---|---|
 | PRAC | 0.036 / 0.0356 | 30.36 / 30.36 | 13.47 / 13.47 | exact |
 | RFM | 0.000 / 0.0000 | 48.77 / 48.77 | 46.71 / 46.63 | baseline exact; noise within 0.2% |
-| DREAM-C (T_TH=40) | 0.478 / 0.248 | 0.067 / 9.19 | 0.130 / 8.56 | differs on purpose: the report's attack was defective |
+| DREAM-C (T_TH=40) | 0.478 / 0.274 | 0.067 / 7.28 | 0.130 / 5.94 | differs on purpose: the report's attack was defective |
 | RRS | 0.42 / 0.431 | 0.85 / 0.635 | 0.91 / 0.738 | approximate |
 
 Each cell is *report / replicated*. The proofs of concept reproduce exactly for

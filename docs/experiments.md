@@ -97,7 +97,8 @@ end-to-end test assert the first two rows):
 
 The `default` noise-sweep config (68 runs), mean BER and capacity. *Default* is
 a fresh clone; *pinned* uses the original guest-path length (see below). The
-DREAM-C rows are from the corrected attack (see `docs/dream-c.md`):
+DREAM-C rows are from the corrected attack (see `docs/dream-c.md`), taken from
+the T_TH=40 variant of the `dream_threshold` sweep at commit `ff95d7b`:
 
 | Defense | Kind | BER (default / pinned) | Capacity, Kbps (default / pinned) |
 |---|---|---|---|
@@ -105,8 +106,8 @@ DREAM-C rows are from the corrected attack (see `docs/dream-c.md`):
 | PRAC | noise | 0.1688 / 0.1687 | 13.47 / 13.47 |
 | RFM | baseline | 0.1775 / 0.1869 | 15.87 / 14.88 |
 | RFM | noise | 0.0040 / 0.0048 | 46.95 / 46.63 |
-| DREAM-C | baseline | 0.2478 / not re-measured | 9.19 / not re-measured |
-| DREAM-C | noise | 0.2562 / not re-measured | 8.56 / not re-measured |
+| DREAM-C | baseline | 0.2744 / not re-measured | 7.28 / not re-measured |
+| DREAM-C | noise | 0.2956 / not re-measured | 5.94 / not re-measured |
 | RRS | baseline | 0.4319 / 0.4309 | 0.619 / 0.635 |
 | RRS | noise | 0.4257 / 0.4257 | 0.737 / 0.738 |
 

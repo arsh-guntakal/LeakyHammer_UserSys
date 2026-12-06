@@ -119,16 +119,19 @@ mean over the noise rates (3 per pattern):
 
 | T_TH | Equivalent T_RH | Baseline BER | Baseline cap (Kbps) | Noise BER | Noise cap (Kbps) |
 |---|---|---|---|---|---|
-| 40 | 80 (below the paper's range) | 0.248 | 9.19 | 0.256 | 8.56 |
-| 62 | 125 | 0.204 | 12.88 | 0.282 | 6.77 |
-| 125 | 250 | 0.283 | 6.69 | 0.344 | 3.42 |
-| 250 | 500 | 0.387 | 1.79 | 0.396 | 1.51 |
-| 500 | 1000 | 0.473 | 0.10 | 0.400 | 1.40 |
+| 40 | 80 (below the paper's range) | 0.274 | 7.28 | 0.296 | 5.94 |
+| 62 | 125 | 0.216 | 11.83 | 0.290 | 6.28 |
+| 125 | 250 | 0.274 | 7.33 | 0.338 | 3.68 |
+| 250 | 500 | 0.374 | 2.22 | 0.392 | 1.62 |
+| 500 | 1000 | 0.471 | 0.12 | 0.445 | 0.42 |
 
-These numbers predate the plugin following the paper's counter rule, 32 ms
-reset, rate limit and 411 ns round; [fidelity/dream-c.md](fidelity/dream-c.md)
-has them re-measured (the shape is the same, the lowest thresholds about 2 to 3
-Kbps lower).
+Measured with `noise_sweep --config dream_threshold` at commit `ff95d7b` (the
+tracker that follows the paper's counter rule, 32 ms reset, rate limit and
+411 ns round); the 80 records are in `results/noise_sweep/dream_threshold/`, all
+with status `ok`. The earlier table, from the first corrected attack on the
+previous plugin, was 0.248 / 9.19 / 0.256 / 8.56 at T_TH 40 (see
+[fidelity/dream-c.md](fidelity/dream-c.md) for the before-and-after of each
+fix).
 
 So DREAM-C with random grouping leaks: a usable channel at low thresholds that
 shrinks as T_TH grows. Do not over-read the trend. The threshold-500 noise row
