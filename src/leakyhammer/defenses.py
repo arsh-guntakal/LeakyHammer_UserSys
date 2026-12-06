@@ -186,8 +186,13 @@ DEFENSES: Dict[str, Defense] = {
             attack_dir="prac",
             legacy_stem="prac",
         ),
-        # Not a defense: the worst-case hammering program that audits the others
-        # (attacks/audit); the configuration is a placeholder.
+        # NOT a defense: a hammer harness. Its programs (attacks/audit) hammer N
+        # rows of one bank as fast as they can so that a defense's own counters
+        # can be audited; it exists in this registry only so that the build and
+        # run machinery treats its programs like any other. "prac.yaml" is a
+        # placeholder (the simulator needs some configuration); tests and
+        # experiments that use it pick the defense under audit with overrides,
+        # and its attack parameters mean nothing as a covert channel.
         Defense(
             name="audit",
             config_file="prac.yaml",

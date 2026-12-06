@@ -1,0 +1,10 @@
+# PRAC with a back-off threshold nothing reaches, so the defense never acts:
+# the control for the TPRAC runs. Whatever the receiver decodes here comes from
+# contention alone. Both attack windows (25 us and 100 us), twelve patterns,
+# no noise. 24 simulations.
+patterns: ["0x00", "0x01", "0x0F", "0x33", "0x55", "0x7E", "0x80", "0x81", "0xAA", "0xCC", "0xF0", "0xFF"]
+msg_bytes: 100
+noise: false
+variants:
+  - {defense: prac, overrides: {PRAC.abo_threshold: 1000000}}
+  - {defense: prac_w100, overrides: {PRAC.abo_threshold: 1000000}}

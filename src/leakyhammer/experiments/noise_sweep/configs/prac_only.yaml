@@ -1,0 +1,6 @@
+# PRAC alone against the proof-of-concept attack: four data patterns, the
+# baseline and the four noise rates. 20 simulations.
+patterns: ["0x00", "0x55", "0xAA", "0xFF"]
+msg_bytes: 100
+variants:
+  - {defense: prac}
