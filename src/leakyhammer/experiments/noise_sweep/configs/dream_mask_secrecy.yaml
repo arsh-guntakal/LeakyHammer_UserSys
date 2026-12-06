@@ -1,0 +1,14 @@
+# Does the DREAM-C covert channel survive when the attacker does not know the
+# plugin's random masks? The guest programs recompute the masks for seed 42,
+# so a plugin seeded differently is a defender whose masks are secret (the
+# paper's threat model). 12 simulations.
+patterns: ["0x55", "0xAA"]
+msg_bytes: 100
+noise: false
+variants:
+  - {defense: dream, overrides: {threshold: 40, seed: 42}}
+  - {defense: dream, overrides: {threshold: 40, seed: 7}}
+  - {defense: dream, overrides: {threshold: 40, seed: 1234}}
+  - {defense: dream, overrides: {threshold: 250, seed: 42}}
+  - {defense: dream, overrides: {threshold: 250, seed: 7}}
+  - {defense: dream, overrides: {threshold: 250, seed: 1234}}

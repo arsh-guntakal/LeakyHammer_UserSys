@@ -39,6 +39,7 @@ class Defense:
       "attacks/common/" (see "legacy/").
     - legacy_stem (str | None): the defense's name in the original artifact's
       file names, when that differs from "name".
+    - defines (tuple[str, ...]): "NAME=VALUE" macros its programs compile with.
     """
 
     name: str
@@ -51,6 +52,7 @@ class Defense:
     roles: Tuple[str, ...] = ALL_ROLES
     attack_dir: Optional[str] = None
     legacy_stem: Optional[str] = None
+    defines: Tuple[str, ...] = ()
 
     @property
     def source_dir(self: "Defense") -> Path:
@@ -138,6 +140,19 @@ DEFENSES: Dict[str, Defense] = {
             attack_dir="legacy/rfm_prerevert",
             legacy_stem="rfm",
         ),
+        # DREAM-R has no attack of its own; it runs the RFM attack's programs
+        # as a workload that hammers one bank.
+        Defense(
+            name="dream_r",
+            config_file="dream_r.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 aa",
+            plugin_impl="DREAMR",
+            poc_message="MICRO",
+            attack_dir="rfm",
+            legacy_stem="rfm",
+        ),
         Defense(
             name="rrs",
             config_file="rrs.yaml",
@@ -146,6 +161,134 @@ DEFENSES: Dict[str, Defense] = {
             poc_options="20000 5 aa",
             plugin_impl="RRS",
             poc_message="MICRO",
+        ),
+        # DREAM-C with sharing 2: the same attack, whose gang arithmetic
+        # uses the plugin's table of 32768 entries (set "vertical_sharing: 2").
+        Defense(
+            name="dream_k2",
+            config_file="dream.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 0x00 UTECE",
+            plugin_impl="DREAM",
+            poc_message="UTECE",
+            attack_dir="dream",
+            legacy_stem="dream",
+            defines=("DREAM_DCT_ENTRIES=32768", "DREAM_PROBE_ROWS=8192"),
+        ),
+        # DREAM-C with sharing 4: the same attack, whose gang arithmetic uses
+        # the plugin's table of 16384 entries ("vertical_sharing: 4") and whose
+        # receiver accepts the 1.6 us stall of four DRFMab in a row.
+        Defense(
+            name="dream_k4",
+            config_file="dream.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 0x00 UTECE",
+            plugin_impl="DREAM",
+            poc_message="UTECE",
+            attack_dir="dream",
+            legacy_stem="dream",
+            defines=(
+                "DREAM_DCT_ENTRIES=16384",
+                "DREAM_PROBE_ROWS=4096",
+                "DREAM_DRFMAB_UPPER_NS=2200",
+            ),
+        ),
+        # DREAM-C with sharing 8: the same attack, whose gang arithmetic uses
+        # the plugin's table of 8192 entries ("vertical_sharing: 8") and whose
+        # receiver accepts the 3.3 us stall of eight DRFMab in a row.
+        Defense(
+            name="dream_k8",
+            config_file="dream.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 0x00 UTECE",
+            plugin_impl="DREAM",
+            poc_message="UTECE",
+            attack_dir="dream",
+            legacy_stem="dream",
+            defines=(
+                "DREAM_DCT_ENTRIES=8192",
+                "DREAM_PROBE_ROWS=2048",
+                "DREAM_DRFMAB_UPPER_NS=3800",
+            ),
+        ),
+        # dream_k4 with a window of 100 us instead of 20 us: at sharing 4 only a
+        # round or two fits in 20 us, which refresh spikes drown; rounds and
+        # refreshes both grow with the window, but their counts separate.
+        Defense(
+            name="dream_k4_w100",
+            config_file="dream.yaml",
+            txn_period_ns=100000,
+            noise_rates=_RFM_NOISE,
+            poc_options="100000 5 0x00 UTECE",
+            plugin_impl="DREAM",
+            poc_message="UTECE",
+            attack_dir="dream",
+            legacy_stem="dream",
+            defines=(
+                "DREAM_DCT_ENTRIES=16384",
+                "DREAM_PROBE_ROWS=4096",
+                "DREAM_DRFMAB_UPPER_NS=2200",
+            ),
+        ),
+        # dream_k8 with a window of 100 us instead of 20 us: at sharing 8 only a
+        # round or two fits in 20 us, which refresh spikes drown; rounds and
+        # refreshes both grow with the window, but their counts separate.
+        Defense(
+            name="dream_k8_w100",
+            config_file="dream.yaml",
+            txn_period_ns=100000,
+            noise_rates=_RFM_NOISE,
+            poc_options="100000 5 0x00 UTECE",
+            plugin_impl="DREAM",
+            poc_message="UTECE",
+            attack_dir="dream",
+            legacy_stem="dream",
+            defines=(
+                "DREAM_DCT_ENTRIES=8192",
+                "DREAM_PROBE_ROWS=2048",
+                "DREAM_DRFMAB_UPPER_NS=3800",
+            ),
+        ),
+        # Hammer harness, not a defense: it reuses prac.yaml only so the
+        # simulator has a valid Ramulator config.
+        Defense(
+            name="audit",
+            config_file="prac.yaml",
+            txn_period_ns=20000,
+            noise_rates=(),
+            poc_options="16 20000 1",
+            roles=("poc_sender", "poc_receiver"),
+        ),
+        # SRS has no attack of its own; it runs RRS's programs, which hammer two
+        # rows of one bank until the defense swaps them.
+        Defense(
+            name="srs",
+            config_file="srs.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 aa",
+            plugin_impl="SRS",
+            poc_message="MICRO",
+            attack_dir="rrs",
+            legacy_stem="rrs",
+        ),
+        # SRS with a receiver that accepts the 2 us stall of a single swap (the
+        # RRS receiver ignores anything under 3 us, and SRS never queues swaps
+        # together, so it cannot see SRS at all).
+        Defense(
+            name="srs_low",
+            config_file="srs.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 aa",
+            plugin_impl="SRS",
+            poc_message="MICRO",
+            attack_dir="rrs",
+            legacy_stem="rrs",
+            defines=("RRS_SWAP_CAP_NS=1500",),
         ),
     )
 }

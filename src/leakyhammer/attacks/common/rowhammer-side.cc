@@ -653,7 +653,7 @@ int dream_receive_count_random_gang(std::vector<char*>& row_ptrs,
         *(volatile char*)target_row;
         uint64_t ns2 = m5_rpns();
         uint64_t latency = ns2 - ns1;
-        if (latency > DREAM_DRFMAB_CAP_NS && latency < PERIODIC_CAP_NS) {
+        if (latency > DREAM_DRFMAB_CAP_NS && latency < DREAM_DRFMAB_UPPER_NS) {
             drfm_ctr++;
         }
     }

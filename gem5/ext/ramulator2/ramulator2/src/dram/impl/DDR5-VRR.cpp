@@ -512,6 +512,12 @@ class DDR5VRR : public IDRAM, public Implementation {
       m_BRC = param_group("RFM").param<int>("BRC").default_val(2);
       m_timing_vals("nDRFMab") = 2 * m_BRC * JEDEC_rounding_DDR5(tRRFsb_TABLE[0][density_id], tCK_ps);
       m_timing_vals("nDRFMsb") = 2 * m_BRC * JEDEC_rounding_DDR5(tRRFsb_TABLE[1][density_id], tCK_ps);
+      // DREAM-C issues 32 ACT and Pre+S commands to fill each bank's DAR before
+      // a DRFMab, so one round blocks the rank for longer than the DRFMab alone
+      // (411 ns against 280 ns in the paper). The plugin does not issue those
+      // commands; this adds their time to the DRFMab. 0 leaves the DRFMab alone.
+      const int drfm_sample_ns = param_group("RFM").param<int>("DRFM_sample_ns").default_val(0);
+      m_timing_vals("nDRFMab") += JEDEC_rounding_DDR5(drfm_sample_ns, tCK_ps);
       // NOTE: nRFM1/nRFM2/nRFMsb are intentionally left at the values set above
       // (derived from the JEDEC RFC table). Commit e462c3e overrode all five of
       // these to 5000 mem cycles to make DREAM-C's DRFMab events more visible
@@ -687,7 +693,13 @@ class DDR5VRR : public IDRAM, public Implementation {
       // Same-Bank Preqs.
       m_preqs[m_levels["rank"]][m_commands["REFsb"]]  = Lambdas::Preq::Rank::RequireSameBanksClosed<DDR5VRR>;
       m_preqs[m_levels["rank"]][m_commands["RFMsb"]]  = Lambdas::Preq::Rank::RequireSameBanksClosed<DDR5VRR>;
-      m_preqs[m_levels["rank"]][m_commands["DRFMsb"]] = Lambdas::Preq::Rank::RequireSameBanksClosed<DDR5VRR>;
+
+      // A DRFMsb covers the banks with one index in every bank group. Here it
+      // is a per-bank command (the controller sends one per bank group): the
+      // rank-level same-bank prerequisite waited for the banks of all groups
+      // to close, but its PREsb closed only the addressed group's bank, so a
+      // row left open in another group stalled the priority queue for good.
+      m_preqs[m_levels["bank"]][m_commands["DRFMsb"]] = Lambdas::Preq::Bank::RequireBankClosed<DDR5VRR>;
 
       // Bank Preqs
       m_preqs[m_levels["bank"]][m_commands["RD"]] = Lambdas::Preq::Bank::RequireRowOpen<DDR5VRR>;

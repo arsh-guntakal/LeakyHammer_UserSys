@@ -40,9 +40,29 @@ diff against. Treat it as source we maintain. Files we changed or added for
 the DREAM-C work:
 
 - `src/dram_controller/impl/plugin/dream.cpp`: the DREAM-C defense plugin
-  (listed in `src/dram_controller/CMakeLists.txt`).
-- `src/dram/impl/DDR5-VRR.cpp`: comment only; see `docs/dream-c.md` for why the
-  DRFM timing inflation was reverted.
+  (listed in `src/dram_controller/CMakeLists.txt`), an adapter over
+  `dream_tracker.h`, which holds the counting logic without simulator types so
+  that `tests/test_dream_tracker.py` can drive it.
+- `src/dram/impl/DDR5-VRR.cpp`: the `RFM: DRFM_sample_ns` parameter (default 0)
+  adds the time of DREAM-C's 32 ACT and Pre+S commands to a DRFMab, so a round
+  blocks the rank for 411 ns as in the paper. See `docs/dream-c.md` for why the
+  earlier DRFM timing inflation was reverted.
+- `src/dram_controller/impl/plugin/dream_r.cpp` and `dream_r_core.h`: the DREAM-R
+  defense (core logic in the header, testable by `tests/test_dream_r_core.py`),
+  and `rh_audit.h`, its independent count of unmitigated activations per row
+  (`tests/test_rh_audit.py`). `dream_r.cpp` is listed in
+  `src/dram_controller/CMakeLists.txt`; `configs/rhsc/ramulator/dream_r.yaml` is its
+  configuration.
+- `src/dram/impl/DDR5-VRR.cpp`: DRFMsb is a per-bank command (its same-bank
+  prerequisite deadlocked the controller); see `docs/fidelity/dream-r.md`.
+
+- `src/dram_controller/impl/plugin/srs.cpp` and `srs_core.h`: the SRS defense
+  (logic in the header, testable by `tests/test_srs_core.py`).
+- `src/dram_controller/impl/plugin/rh_audit.h` and `src/dram_controller/CMakeLists.txt`
+  (lists `srs.cpp`): a passive per-row activation counter the plugin reports as
+  `srs_audit_max_row` and `srs_audit_max_victim`.
+- `src/addr_mapper/impl/rit.{h,cpp}`: `rit_set` and `rit_erase`, single entries
+  without a pair, which a permutation table needs.
 
 `rrs.cpp` (Randomized Row-Swap) came with the original LeakyHammer artifact.
 It was then checked against the paper (`docs/fidelity/rrs.md`) and changed:

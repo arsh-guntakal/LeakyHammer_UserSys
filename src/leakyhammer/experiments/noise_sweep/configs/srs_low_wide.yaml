@@ -1,0 +1,7 @@
+# srs_low at T_S 50 over eight more data patterns than srs_low_threshold, to see
+# whether the channel depends on the pattern. 32 simulations.
+patterns: ["0x0F", "0xF0", "0x33", "0xCC", "0x01", "0x80", "0x7E", "0x81"]
+msg_bytes: 100
+variants:
+  - defense: srs_low
+    overrides: {swap_threshold: 50, num_hrt_entries: 27307, num_rit_entries: 109228}

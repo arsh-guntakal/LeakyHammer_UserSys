@@ -180,7 +180,7 @@ class Trial:
             batch / self.id,
             self.noise_rate,
             dict(self.variant.overrides),
-            self.variant.txn_period_ns,
+            txn_period_ns=self.variant.txn_period_ns,
         )
 
 

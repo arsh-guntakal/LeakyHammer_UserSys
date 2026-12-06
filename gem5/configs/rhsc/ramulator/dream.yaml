@@ -16,6 +16,8 @@ MemorySystem:
       preset: DDR5_3200AN 
     RFM:
       BRC: 2
+      # 411 ns per round (paper) = 280 ns DRFMab + 131 ns of ACT and Pre+S.
+      DRFM_sample_ns: 131
 
   BHDRAMController:
     impl: BHDRAMController
@@ -44,7 +46,11 @@ MemorySystem:
           # and produces hot counters under MOP-style address mapping.
           grouping: random
           # tREFW. Used to spread the gradual round-robin DCT reset.
-          reset_period_ns: 64000000
+          reset_period_ns: 32000000
+          # Recent-Mitigated-Address Queue: a group mitigated within the last
+          # two tREFI is not mitigated again (paper: 18 entries per
+          # sub-channel). 0 disables the rate limit.
+          rmaq_entries: 18
           # Determinism for the per-bank XOR masks.
           seed: 42
           # Back-compat alias: sanity-checked against 32 * vertical_sharing.

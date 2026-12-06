@@ -1,0 +1,19 @@
+# Deliberate bugs in the auditor. Each must make tests/test_rh_audit.py fail.
+header: gem5/ext/ramulator2/ramulator2/src/dram_controller/impl/plugin/rh_audit.h
+tests: [tests/test_rh_audit.py]
+mutants:
+  - name: mitigation-keeps-the-count
+    old: "        it->second = 0;"
+    new: "        it->second += 0;"
+  - name: peak-not-tracked
+    old: "      m_max_row = std::max(m_max_row, c);"
+    new: "      m_max_row = std::max(m_max_row, 0 * c);"
+  - name: exposure-one-sided
+    old: "return count(bank, victim - 1) + count(bank, victim + 1);"
+    new: "return count(bank, victim - 1);"
+  - name: window-keeps-counts
+    old: "for (auto& bank : m_counts) bank.clear();"
+    new: "for (auto& bank : m_counts) (void) bank;"
+  - name: banks-share-counts
+    old: "auto& counts = m_counts[bank];"
+    new: "auto& counts = m_counts[0];"

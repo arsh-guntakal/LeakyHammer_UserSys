@@ -90,6 +90,7 @@ def targets() -> Dict[str, Target]:
                 name,
                 source,
                 legacy_name(defense.legacy_stem or defense.name, role),
+                flags=(*BASE_FLAGS, *(f"-D{d}" for d in defense.defines)),
                 common_dir=defense.source_dir if own_library else COMMON_DIR,
             )
     found["mr_noise"] = Target(
@@ -97,6 +98,11 @@ def targets() -> Dict[str, Target]:
         paths.ATTACK_SRC_DIR / "noise" / "mr_noise.cc",
         "rowhammer-mr-noise.cc",
         (*BASE_FLAGS, "-Werror"),
+    )
+    found["latency_histogram"] = Target(
+        "latency_histogram",
+        paths.ATTACK_SRC_DIR / "diagnostics" / "latency_histogram.cc",
+        "latency_histogram.cc",
     )
     found["mr_latency"] = Target(
         "mr_latency",
@@ -169,7 +175,8 @@ def select(names: Sequence[str]) -> List[Target]:
     """Resolves command-line names to targets.
 
     A name is a program ("dream_sender"), a defense ("dream", all of its
-    programs), "noise", "latency", or "all". No names means "all".
+    programs), "noise", "latency", "diagnostics", or "all". No names means
+    "all".
     """
     available = targets()
     if not names or "all" in names:
@@ -187,9 +194,11 @@ def select(names: Sequence[str]) -> List[Target]:
         elif name == "fingerprint":
             for program in ("rrs_victim", "rrs_spy"):
                 chosen[program] = available[program]
+        elif name == "diagnostics":
+            chosen["latency_histogram"] = available["latency_histogram"]
         else:
             choices = [*sorted(available), *sorted(DEFENSES)]
-            choices += ["noise", "latency", "fingerprint", "all"]
+            choices += ["noise", "latency", "fingerprint", "diagnostics", "all"]
             raise ValueError(f"Unknown target '{name}'; choose from {choices}")
     return list(chosen.values())
 

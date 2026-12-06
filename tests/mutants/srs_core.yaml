@@ -1,0 +1,42 @@
+# Deliberate bugs in SRS's core. Each must make tests/test_srs_core.py fail.
+# Not listed: dropping the partner != row test, which changes nothing: the
+# activated row is always tracked or displaced, and both are excluded anyway.
+header: gem5/ext/ramulator2/ramulator2/src/dram_controller/impl/plugin/srs_core.h
+tests: [tests/test_srs_core.py]
+mutants:
+  - name: swap-every-activation-past-the-threshold
+    old: "if (res.count % m_cfg.threshold != 0) return res;"
+    new: "if (res.count < m_cfg.threshold) return res;"
+  - name: partner-may-be-tracked
+    old: "&& !b.hrt.count(r) && !b.mirror.count(r)"
+    new: "&& !b.mirror.count(r)"
+  - name: partner-may-be-displaced
+    old: "&& !b.mirror.count(r)\n            && !b.real.count(r)) {"
+    new: ") {"
+  - name: swapped-rows-not-locked
+    old: "b.real[logical] = {physical, true};"
+    new: "b.real[logical] = {physical, false};"
+  - name: epoch-does-not-unlock
+    old: "for (auto& e : b.real) e.second.lock = false;"
+    new: ";"
+  - name: place-back-takes-locked-rows
+    old: "if (!e.second.lock) candidates.push_back(e.first);"
+    new: "candidates.push_back(e.first);"
+  - name: swap-moves-one-row-only
+    old: "      set_map(bank, lb, a, res);\n"
+    new: ""
+  - name: no-room-check
+    old: "while (displaced(bank) + 2 > capacity()) {"
+    new: "while (displaced(bank) + 2 > capacity() + 1000000) {"
+  - name: tracker-counts-the-physical-row
+    old: "int logical = logical_of(bank, row);\n      auto it"
+    new: "int logical = row;\n      auto it"
+  - name: spillover-never-grows
+    old: "          b.spill++;\n          res.spill = b.spill;"
+    new: "          res.spill = b.spill;"
+  - name: tracker-replaces-the-wrong-entry
+    old: "if (e.second == b.spill) { victim = e.first; break; }"
+    new: "if (e.second == b.spill + 1) { victim = e.first; break; }"
+  - name: lazy-skips-the-last-bank
+    old: "for (int bank = 0; bank < m_cfg.banks; bank++) place_back_one(bank, res);"
+    new: "for (int bank = 0; bank < m_cfg.banks - 1; bank++) place_back_one(bank, res);"

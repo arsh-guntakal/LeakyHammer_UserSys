@@ -32,14 +32,29 @@ and 3 GB per simulation, about an hour at `-j 34`) and prints Table 1.
 | **PRAC** raw rate / baseline BER / baseline capacity / noise capacity | 39.02 / 0.036 / 30.36 / 13.47 | 39.02 / 0.0356 / 30.359 / 13.472 | exact |
 | **RFM** baseline BER / baseline capacity | 0.000 / 48.77 | 0.0000 / 48.769 | exact (from the legacy variant) |
 | **RFM** noise capacity | 46.71 | 46.63 | close (0.2% low) |
-| **DREAM-C** (T_TH=40) baseline BER / baseline cap / noise cap | 0.478 / 0.067 / 0.130 | 0.4778 / 0.069 / 0.131 | close (1529 vs 1530 bit errors) |
+| **DREAM-C** (T_TH=40) baseline BER / baseline cap / noise cap | 0.478 / 0.067 / 0.130 | 0.274 / 7.28 / 5.94 | **differs on purpose**: the report's attack was defective (below) |
 | **RRS** raw / baseline BER / baseline cap / noise cap | 46.12 / 0.42 / 0.85 / 0.91 | 48.16 (48.29 noisy) / 0.113 / 23.59 / 6.92 (corrected plugin; the uncorrected one gave 46.01 (46.19 noisy) / 0.431 / 0.635 / 0.738) | **differs**: the report's plugin was wrong |
 | POC, PRAC and RFM | `MICRO`, 0/40 | `MICRO`, 0/40 | exact |
-| POC, DREAM-C | `d??&L`, 18/40 | `d??&L`, 18/40 | exact |
+| POC, DREAM-C | `d??&L`, 18/40 | `?TE??`, 9/40 | **differs on purpose** |
 | POC, RRS | `HT STX STX @ @`, 14/40 | `?@B??`, 10/40 (uncorrected plugin: `??? ?`, 16/40) | **not reproduced** |
 
-The conclusions hold throughout: PRAC and RFM leak, DREAM-C's channel is closed
-(about 0.1 Kbps, BER near 0.5), and RRS carries under 1 Kbps with the plugin as the report used it (the corrected plugin carries about 23.6 Kbps without noise and 6.9 with it; see below).
+PRAC and RFM still match the report. DREAM-C and RRS do not support the
+report's conclusions as written; see the next section.
+
+## Where the report and the repository disagree
+
+- **DREAM-C is not closed.** The report's attack never activated the sender's
+  rows, started its receiver ~31 windows late, and could not tell refresh from a
+  defense stall. With those fixed (`attacks/dream/`) the same plugin leaks about
+  9 Kbps at T_TH=40 and falls to near zero by T_TH=500 (table in
+  [dream-c.md](dream-c.md)). The old numbers are reproducible at commit `bad71a9`.
+- **RRS: the report's plugin was wrong.** Corrected against the paper
+  ([fidelity/rrs.md](fidelity/rrs.md)), the plugin leaks about 23.6 Kbps at
+  T_S=50 without noise and 6.9 Kbps with it, where the report's rows (kept above as
+  the report's baseline) show under 1 Kbps. Putting the old swap size back reproduces
+  the report's rows (ablation in the same document).
+- **Units.** "Kbps" in the code is bits/s divided by 1024; the report's figures
+  use 1000, so its 50 Kbps is about 48.8 here.
 
 ## Where each number came from
 

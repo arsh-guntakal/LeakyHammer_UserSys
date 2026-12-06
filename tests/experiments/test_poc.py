@@ -116,6 +116,19 @@ def test_every_defense_gets_a_figure(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("defense", ["srs", "srs_low"])
+def test_srs_variants_draw_the_swap_count_figure(
+    defense: str, tmp_path: Path, poc_log: Callable[..., str]
+) -> None:
+    """SRS runs RRS's programs, so its log (RRS's format) plots as swaps."""
+    log = tmp_path / "sim.log"
+    log.write_text(poc_log("rrs", errors=4))
+    out = tmp_path / "f.pdf"
+    pocplot.plot_poc(defense, log, out)
+    assert out.stat().st_size > 1000
+
+
+@pytest.mark.unit
 def test_plot_rejects_a_defense_without_a_figure(tmp_path: Path) -> None:
     """Asking for an unknown defense's figure raises ValueError."""
     with pytest.raises(ValueError, match="No proof-of-concept figure"):
@@ -158,12 +171,12 @@ def test_plot_command_line_draws_next_to_each_log(
 def test_dream_poc_experiment_end_to_end(
     results_root: Path, require_simulator: None
 ) -> None:
-    """The DREAM POC experiment decodes 'UTECE' as 'd??&L' (18/40) in gem5.
+    """The DREAM POC experiment decodes 'UTECE' as '?TE??' (9/40) in gem5.
 
     The simulation is deterministic, so this exact result guards the whole
     stack: plugin, attack programs, address mapping, and harness.
     """
     record = poc.run_poc(Variant("dream"), results.batch_dir("poc", "e2e"))
     assert record["status"] == "ok", record["error"]
-    assert record["decoded_text"] == "d??&L"
-    assert (record["errors"], record["resyncs"]) == (18, 0)
+    assert record["decoded_text"] == "?TE??"
+    assert (record["errors"], record["resyncs"]) == (9, 0)

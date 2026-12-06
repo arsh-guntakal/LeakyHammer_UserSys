@@ -18,7 +18,13 @@ def test_targets_cover_every_defense_role_plus_helpers() -> None:
     names = set(build.targets())
     for defense in DEFENSES.values():
         assert {f"{defense.name}_{role}" for role in defense.roles} <= names
-    helpers = {"mr_noise", "mr_latency", "rrs_victim", "rrs_spy"}
+    helpers = {
+        "mr_noise",
+        "mr_latency",
+        "latency_histogram",
+        "rrs_victim",
+        "rrs_spy",
+    }
     assert helpers <= names
     assert len(names) == sum(len(d.roles) for d in DEFENSES.values()) + len(
         helpers

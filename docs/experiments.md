@@ -17,6 +17,8 @@ An experiment is a package under `src/leakyhammer/experiments/<name>/`:
 | `noise_sweep` | BER and capacity per defense, with and without background noise. | `python -m leakyhammer.experiments.noise_sweep.run --config default -j 32` |
 | `poc` | A short text message through each defense. | `python -m leakyhammer.experiments.poc.run --config default` |
 | `latency_profile` | Single-process access latency under PRAC, showing the back-off spikes. | `python -m leakyhammer.experiments.latency_profile.run --config default` |
+| `latency_histogram` | Whether a sender's activity is visible to a probing process (with an RFM positive control). | `python -m leakyhammer.experiments.latency_histogram.run --config default` |
+| `mitigation_trace` | Whether DREAM-C mitigates correctly: counts of its own DRFMab log line, sender alone, no receiver. | `python -m leakyhammer.experiments.mitigation_trace.run --config default` |
 
 Each experiment's own `README.md` says how to run it and what data it provides.
 
@@ -94,14 +96,16 @@ end-to-end test assert the first two rows):
 
 | Defense | Sent | Decoded | Bit errors |
 |---|---|---|---|
-| DREAM-C | `UTECE` | `d??&L` | 18 / 40 |
+| DREAM-C | `UTECE` | `?TE??` | 9 / 40 |
 | RFM | `MICRO` | `MICRO` | 0 / 40 |
 | PRAC | `MICRO` | `MICRO` | 0 / 40 |
 | RRS | `MICRO` | `?@B??` | 10 / 40 |
 | RRS before the plugin was corrected | `MICRO` | `??? ?` | 16 / 40 |
 
 The `default` noise-sweep config (68 runs), mean BER and capacity. *Default* is
-a fresh clone; *pinned* uses the original guest-path length (see below):
+a fresh clone; *pinned* uses the original guest-path length (see below). The
+DREAM-C rows are from the corrected attack (see `docs/dream-c.md`), taken from
+the T_TH=40 variant of the `dream_threshold` sweep at commit `ff95d7b`:
 
 | Defense | Kind | BER (default / pinned) | Capacity, Kbps (default / pinned) |
 |---|---|---|---|
@@ -109,8 +113,8 @@ a fresh clone; *pinned* uses the original guest-path length (see below):
 | PRAC | noise | 0.1688 / 0.1687 | 13.47 / 13.47 |
 | RFM | baseline | 0.1775 / 0.1869 | 15.87 / 14.88 |
 | RFM | noise | 0.0040 / 0.0048 | 46.95 / 46.63 |
-| DREAM-C | baseline | 0.4800 / 0.4778 | 0.056 / 0.069 |
-| DREAM-C | noise | 0.4721 / 0.4695 | 0.110 / 0.131 |
+| DREAM-C | baseline | 0.2744 / not re-measured | 7.28 / not re-measured |
+| DREAM-C | noise | 0.2956 / not re-measured | 5.94 / not re-measured |
 | RRS | baseline | 0.1134 / 0.1128 | 23.59 / 23.67 |
 | RRS | noise | 0.2809 / 0.3152 | 6.92 / 4.87 |
 | RRS before the plugin was corrected | baseline | 0.4319 / 0.4309 | 0.619 / 0.635 |

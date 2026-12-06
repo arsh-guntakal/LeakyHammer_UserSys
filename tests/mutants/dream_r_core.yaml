@@ -1,0 +1,45 @@
+# Deliberate bugs in DREAM-R's core. Each must make tests/test_dream_r_core.py fail.
+# Not listed: clearing the ATM count when a row enters a DAR. It changes nothing,
+# because the count is already zero whenever the register is empty.
+header: gem5/ext/ramulator2/ramulator2/src/dram_controller/impl/plugin/dream_r_core.h
+tests: [tests/test_dream_r_core.py]
+mutants:
+  - name: atm-at-threshold
+    old: "if (++b.atm > m_cfg.atm_threshold) {"
+    new: "if (++b.atm >= m_cfg.atm_threshold) {"
+  - name: para-no-drfm-before-sample
+    old: "if (b.dar_valid) fire(rank, group_of(bank), Reason::Sample, out);"
+    new: "if (false) fire(rank, group_of(bank), Reason::Sample, out);"
+  - name: para-probability
+    old: "if (m_rng() % (uint64_t) m_cfg.para_p_inv == 0) {"
+    new: "if (m_rng() % (uint64_t) (m_cfg.para_p_inv + 3) == 0) {"
+  - name: mint-window-length
+    old: "if (b.can == m_cfg.mint_window) {"
+    new: "if (b.can == m_cfg.mint_window + 1) {"
+  - name: mint-selected-activation
+    old: "if (b.can == b.san) {"
+    new: "if (b.can == b.san + 1) {"
+  - name: drfm-leaves-dars-valid
+    old: "        bank.dar_valid = false;\n        bank.atm = 0;\n      }\n      out.drfm.push_back"
+    new: "        bank.atm = 0;\n      }\n      out.drfm.push_back"
+  - name: group-is-bank-group
+    old: "int group_of(int bank) const { return bank % m_cfg.banks_per_group; }"
+    new: "int group_of(int bank) const { return bank / m_cfg.banks_per_group; }"
+  - name: group-members-only-bank-zero
+    old: "m.push_back(g * m_cfg.banks_per_group + group);"
+    new: "m.push_back(g * m_cfg.banks_per_group);"
+  - name: no-explicit-sampling
+    old: "if (other.sar_valid) {"
+    new: "if (false) {"
+  - name: window-round-without-held-row
+    old: "if (b.sar_valid) {\n            fire(rank, group_of(bank), Reason::Window, out);"
+    new: "if (true) {\n            fire(rank, group_of(bank), Reason::Window, out);"
+  - name: rmaq-never-skips
+    old: "if (rmaq_hit(b, row, clk)) {"
+    new: "if (false) {"
+  - name: rmaq-never-ages
+    old: "clk - b.rmaq.front().second >= m_cfg.rmaq_age_clk"
+    new: "clk - b.rmaq.front().second >= 1000000000000L"
+  - name: mc-sar-not-held
+    old: "b.sar_valid = true;\n            b.sar_row = row;\n            out.to_mc_sar = true;"
+    new: "out.to_mc_sar = true;"
