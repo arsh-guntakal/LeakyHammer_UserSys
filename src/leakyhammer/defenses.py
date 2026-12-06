@@ -186,13 +186,13 @@ DEFENSES: Dict[str, Defense] = {
             attack_dir="prac",
             legacy_stem="prac",
         ),
-        # NOT a defense: a hammer harness. Its programs (attacks/audit) hammer N
-        # rows of one bank as fast as they can so that a defense's own counters
-        # can be audited; it exists in this registry only so that the build and
-        # run machinery treats its programs like any other. "prac.yaml" is a
-        # placeholder (the simulator needs some configuration); tests and
-        # experiments that use it pick the defense under audit with overrides,
-        # and its attack parameters mean nothing as a covert channel.
+        # Hammer harness, not a defense: it reuses prac.yaml only so the
+        # simulator has a valid Ramulator config. Its programs (attacks/audit)
+        # hammer N rows of one bank as fast as they can so that a defense's own
+        # counters can be audited; it is in this registry only so the build and
+        # run machinery treats them like any other. Experiments pick the
+        # defense under audit with overrides, and its attack parameters mean
+        # nothing as a covert channel.
         Defense(
             name="audit",
             config_file="prac.yaml",

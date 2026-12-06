@@ -122,10 +122,10 @@ sent 0x00 / 0x55 / 0xFF.
 
 | N_BO | PRAC BER (capacity) | TPRAC window | TPRAC BER (capacity) | TPRAC decoded 1s |
 |---|---|---|---|---|
-| 995 | 0.427 (0.7 Kbps) | 6070 ns | 0.357 (2.9 Kbps) | 0.19 / 0.31 / 0.47 |
-| 481 | 0.343 (3.5 Kbps) | 2898 ns | 0.286 (6.5 Kbps) | 0.38 / 0.58 / 0.81 |
-| 222 | 0.270 (7.6 Kbps) | 1442 ns | 0.381 (2.0 Kbps) | 0.68 / 0.79 / 0.92 |
-| 80 | 0.050 (34.1 Kbps) | 974 ns | 0.465 (0.2 Kbps) | 0.91 / 0.95 / 0.98 |
+| 995 | 0.427 (0.6 Kbps) | 6070 ns | 0.357 (2.3 Kbps) | 0.19 / 0.31 / 0.47 |
+| 481 | 0.343 (2.8 Kbps) | 2898 ns | 0.286 (5.3 Kbps) | 0.38 / 0.58 / 0.81 |
+| 222 | 0.270 (6.2 Kbps) | 1442 ns | 0.381 (1.6 Kbps) | 0.68 / 0.79 / 0.92 |
+| 80 | 0.050 (27.8 Kbps) | 974 ns | 0.465 (0.1 Kbps) | 0.91 / 0.95 / 0.98 |
 
 Reading it, claiming no more than four patterns per cell support:
 
@@ -143,17 +143,18 @@ Reading it, claiming no more than four patterns per cell support:
   at both window lengths (BER 0.438, the fraction of sent 1s). The remainder
   under TPRAC therefore comes from the periodic RFMs, not from memory traffic.
 
-With a 100 us window (`prac_long_window` config, four patterns):
+With a 100 us window (`prac_long_window` config, four patterns; the raw rate is
+9.8 Kbps, a quarter of the 25 us window's 39.0):
 
 | Configuration | BER | Capacity | Decoded 1s, sent 0x00 / 0xFF |
 |---|---|---|---|
-| PRAC, N_BO 481 | 0.035 | 37.3 Kbps | 0.14 / 1.00 |
-| PRAC, N_BO 995 | 0.268 | 7.7 Kbps | 0.07 / 0.50 |
-| TPRAC 2898 ns, N_BO 481 | 0.425 | 0.8 Kbps | 0.84 / 0.99 |
-| TPRAC 6070 ns, N_BO 995 | 0.315 | 4.8 Kbps | 0.54 / 0.91 |
+| PRAC, N_BO 481 | 0.035 | 7.6 Kbps | 0.14 / 1.00 |
+| PRAC, N_BO 995 | 0.268 | 1.6 Kbps | 0.07 / 0.50 |
+| TPRAC 2898 ns, N_BO 481 | 0.425 | 0.2 Kbps | 0.84 / 0.99 |
+| TPRAC 6070 ns, N_BO 995 | 0.315 | 1.0 Kbps | 0.54 / 0.91 |
 
 So with an attack window long enough for PRAC to work at the paper's thresholds,
-TPRAC at the N_RH 512 pairing cuts the back-off channel from 37.3 to 0.8 Kbps.
+TPRAC at the N_RH 512 pairing cuts the back-off channel from 7.6 to 0.2 Kbps.
 Whether a receiver built for TPRAC's stalls recovers the load-dependent
 remainder was not tested.
 
