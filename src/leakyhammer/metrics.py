@@ -9,7 +9,7 @@ import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set, Tuple, Union
+from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, Union
 
 PARSE_ERROR = -30
 """Value of "SimResult.errors" when the log has no sent/received bits."""
@@ -230,6 +230,7 @@ _NUM_RECOVERY = re.compile(r"prac_num_recovery: (\d+)")
 _NUM_TB_RFM = re.compile(r"tprac_num_tb_rfm: (\d+)")
 _PRAC_ACT = re.compile(r"\[PRAC\] \[(\d+)\] \[ACT\] Row: (\d+) Act: (\d+)")
 _PRAC_RFM = re.compile(r"\[PRAC\] \[(\d+)\] \[RFM\] Row: (\d+) Act: (\d+)")
+_PRAC_ANY_RFM = re.compile(r"\[PRAC\] \[(\d+)\] \[RFM\]")
 
 
 @dataclass
@@ -343,3 +344,48 @@ def check_rfm_resets(path: Union[str, Path]) -> RfmResetCheck:
         rows[row] = 0
         reset.add((bank, row))
     return check
+
+
+@dataclass
+class RfmRounds:
+    """What PRAC mitigated after each round of timing-based RFMs.
+
+    - clocks (tuple[int, ...]): the clock of each round, as TPRAC logged it.
+    - banks (tuple[frozenset[int], ...]): per round, the banks PRAC mitigated
+      (or found nothing to mitigate in) before the next round began.
+    - stray (int): PRAC RFM lines logged before the first round, which no
+      timing-based RFM can have caused (an Alert Back-Off would).
+    """
+
+    clocks: Tuple[int, ...]
+    banks: Tuple[FrozenSet[int], ...]
+    stray: int
+
+
+def tb_rfm_rounds(path: Union[str, Path]) -> RfmRounds:
+    """Groups PRAC's per-bank RFM lines by the TPRAC round that caused them.
+
+    Needs "debug: true" on both the TPRAC and the PRAC plugin. The plugins
+    print to one stream, so a round's RFMab lines are followed by the PRAC
+    lines the controller's RFMab produced, before the next round's.
+    """
+    clocks: List[int] = []
+    banks: List[Set[int]] = []
+    stray = 0
+    for line in (
+        Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+    ):
+        tb = _TPRAC_RFM.search(line)
+        if tb:
+            clk = int(tb.group(1))
+            if not clocks or clocks[-1] != clk:
+                clocks.append(clk)
+                banks.append(set())
+            continue
+        rfm = _PRAC_ANY_RFM.search(line)
+        if rfm:
+            if banks:
+                banks[-1].add(int(rfm.group(1)))
+            else:
+                stray += 1
+    return RfmRounds(tuple(clocks), tuple(frozenset(b) for b in banks), stray)

@@ -161,6 +161,26 @@ def test_line_clobbered_by_guest_output_is_not_a_violation(
     assert (result.violations, result.desyncs) == ([], 1)
 
 
+@pytest.mark.unit
+def test_rounds_group_prac_mitigations_by_the_rfm_that_caused_them(
+    tmp_path: Path,
+) -> None:
+    """Each round owns the PRAC lines after its RFMabs, up to the next round."""
+    lines = ["[PRAC] [9] [RFM] Row: 1 Act: 3"]
+    for clk, banks in ((100, (0, 1, 2, 3)), (200, (0, 1))):
+        lines += [f"[TPRAC] [{clk}] RFMab rank {r}" for r in range(2)]
+        for bank in banks:
+            lines.append(f"[PRAC] [{bank}] [ACT] Row: 5 Act: 1")
+            lines.append(f"[PRAC] [{bank}] [RFM] Row: 5 Act: 1")
+    lines.append("[PRAC] [3] [RFM] No critical row.")
+    log = tmp_path / "sim.log"
+    log.write_text("\n".join(lines) + "\n")
+    rounds = metrics.tb_rfm_rounds(log)
+    assert rounds.clocks == (100, 200)
+    assert rounds.banks == (frozenset({0, 1, 2, 3}), frozenset({0, 1, 3}))
+    assert rounds.stray == 1
+
+
 def _traced_poc(out_dir: Path, window_ns: int, prac_debug: bool) -> Path:
     """Runs TPRAC's proof of concept with plugin debug output; returns its log.
 
@@ -273,6 +293,27 @@ def test_each_rfm_mitigates_the_hottest_row_of_every_bank(
     assert 0.99 * expected <= check.rfms <= expected
     # Some of those mitigations hit a row the attacker had hammered.
     assert check.nonzero > 100
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_every_round_mitigates_every_bank_of_both_ranks(
+    traced: Traces,
+) -> None:
+    """Each timing-based RFM round reaches all 64 banks, and nothing else does.
+
+    This is TPRAC's own contribution: one RFMab per rank per window, whatever
+    the traffic. A plugin that skipped a rank, or sent an RFM that the
+    controller did not issue, would leave banks out of its rounds.
+    """
+    rounds = metrics.tb_rfm_rounds(traced.default_log)
+    all_banks = frozenset(range(RANKS * BANKS_PER_RANK))
+    assert len(rounds.clocks) == traced.default.num_tb_rfm // RANKS
+    assert rounds.stray == 0
+    assert all(banks <= all_banks for banks in rounds.banks)
+    # A guest line cut in half can hide one bank from a round.
+    complete = sum(banks == all_banks for banks in rounds.banks)
+    assert complete >= 0.95 * len(rounds.banks)
 
 
 @pytest.mark.integration

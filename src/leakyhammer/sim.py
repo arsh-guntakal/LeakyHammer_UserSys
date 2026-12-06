@@ -178,6 +178,10 @@ def effective_config(
     modified copy is written to "<out_dir>/ramulator.yaml", so a sweep over a
     plugin parameter (e.g. DREAM's "threshold") never edits tracked files and
     each trial records exactly the config it ran with.
+
+    A key names a parameter of the defense's own plugin ("threshold"), or, as
+    "<Plugin>.<parameter>", of another plugin in the same config
+    ("PRAC.abo_threshold" for TPRAC, whose threshold belongs to PRAC).
     """
     if not overrides:
         return defense.config_path
@@ -188,23 +192,25 @@ def effective_config(
     plugins: List[Dict[str, Any]] = config["MemorySystem"]["BHDRAMController"][
         "plugins"
     ]
-    matches = [
-        p["ControllerPlugin"]
-        for p in plugins
-        if p.get("ControllerPlugin", {}).get("impl") == defense.plugin_impl
-    ]
-    if len(matches) != 1:
-        raise ValueError(
-            f"Expected one {defense.plugin_impl} plugin in "
-            f"{defense.config_path}, found {len(matches)}"
-        )
-    unknown = sorted(set(overrides) - set(matches[0]))
-    if unknown:
-        raise ValueError(
-            f"{defense.plugin_impl} has no parameter(s) {unknown}; "
-            f"known: {sorted(matches[0])}"
-        )
-    matches[0].update(overrides)
+    by_impl: Dict[str, List[Dict[str, Any]]] = {}
+    for entry in plugins:
+        plugin = entry.get("ControllerPlugin", {})
+        by_impl.setdefault(plugin.get("impl"), []).append(plugin)
+    for key, value in overrides.items():
+        impl, _, name = key.rpartition(".")
+        impl = impl or defense.plugin_impl
+        matches = by_impl.get(impl, [])
+        if len(matches) != 1:
+            raise ValueError(
+                f"Expected one {impl} plugin in "
+                f"{defense.config_path}, found {len(matches)}"
+            )
+        if name not in matches[0]:
+            raise ValueError(
+                f"{impl} has no parameter(s) {[name]}; "
+                f"known: {sorted(matches[0])}"
+            )
+        matches[0][name] = value
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "ramulator.yaml"
     path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")

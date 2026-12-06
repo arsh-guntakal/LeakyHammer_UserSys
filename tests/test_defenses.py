@@ -109,6 +109,28 @@ def test_tprac_window_override_leaves_prac_plugin_untouched(
 
 
 @pytest.mark.unit
+def test_tprac_override_can_name_the_prac_plugin(tmp_path: Path) -> None:
+    """ "PRAC.abo_threshold" sets PRAC's threshold; other keys stay TPRAC's."""
+    import yaml
+
+    tprac = defenses.get_defense("tprac")
+    overrides = {"PRAC.abo_threshold": 995, "tb_rfm_window_ns": 6070}
+    path = sim.effective_config(tprac, tmp_path, overrides)
+    plugins = yaml.safe_load(path.read_text())["MemorySystem"][
+        "BHDRAMController"
+    ]["plugins"]
+    by_impl = {
+        p["ControllerPlugin"]["impl"]: p["ControllerPlugin"] for p in plugins
+    }
+    assert by_impl["PRAC"]["abo_threshold"] == 995
+    assert by_impl["TPRAC"]["tb_rfm_window_ns"] == 6070
+    with pytest.raises(ValueError, match="no parameter"):
+        sim.effective_config(tprac, tmp_path, {"PRAC.treshold": 1})
+    with pytest.raises(ValueError, match="found 0"):
+        sim.effective_config(tprac, tmp_path, {"RRS.threshold": 1})
+
+
+@pytest.mark.unit
 def test_tprac_compiles_prac_programs_under_prac_names() -> None:
     """TPRAC's programs build from PRAC's sources with PRAC's embedded names.
 
