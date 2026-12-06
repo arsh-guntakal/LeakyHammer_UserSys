@@ -1,0 +1,14 @@
+# TPRAC at the (window, back-off threshold) pairs of the authors' artifact,
+# one per RowHammer threshold, each beside a no-RFM control (a 100 ms window
+# fires nothing) at the same back-off threshold. Unlike tprac_window, which
+# keeps the back-off threshold at 128, these show whether the attack opens a
+# channel at the paper's thresholds at all.
+variants:
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 100000000, PRAC.abo_threshold: 995}}
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 6070, PRAC.abo_threshold: 995}}
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 100000000, PRAC.abo_threshold: 481}}
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 2898, PRAC.abo_threshold: 481}}
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 100000000, PRAC.abo_threshold: 222}}
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 1442, PRAC.abo_threshold: 222}}
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 100000000, PRAC.abo_threshold: 80}}
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 974, PRAC.abo_threshold: 80}}

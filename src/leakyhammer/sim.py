@@ -177,9 +177,11 @@ def effective_config(
     With no overrides this is the defense's checked-in config. Otherwise a
     modified copy is written to "<out_dir>/ramulator.yaml", so a sweep over a
     plugin parameter (e.g. DREAM's "threshold") never edits tracked files and
-    each trial records exactly the config it ran with. A key written
-    "<Plugin>.<name>" overrides another plugin of the config (TPRAC's runs
-    set PRAC's back-off threshold that way).
+    each trial records exactly the config it ran with.
+
+    A key names a parameter of the defense's own plugin ("threshold"), or, as
+    "<Plugin>.<parameter>", of another plugin in the same config
+    ("PRAC.abo_threshold" for TPRAC, whose threshold belongs to PRAC).
     """
     if not overrides:
         return defense.config_path

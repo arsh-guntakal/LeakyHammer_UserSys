@@ -38,7 +38,8 @@ variants:
 
 - `variants` are what is measured. `overrides` edit the defense's plugin
   parameters for that variant only (a per-trial copy of the Ramulator config is
-  written and hashed into the record); unknown parameters are rejected.
+  written and hashed into the record); unknown parameters are rejected. A key `Plugin.parameter` (for example
+  `PRAC.abo_threshold` on TPRAC) edits another plugin in the same config.
 - Provided configs: `default` (the full 68-run matrix), `quick` (17 runs),
   `dream_threshold` (T_TH sweep, 80 runs), `rrs_threshold` (32 runs).
 - `run.py` options: `--config NAME|PATH`, `-j N` (default 4), `--force`,
