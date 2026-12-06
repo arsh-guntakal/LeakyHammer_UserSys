@@ -103,7 +103,7 @@ threshold says).
 
 ## A long worst-case hammer: the latent-activation weakness
 
-An audit program (not committed to this repository; the figures below were measured with it, so they cannot be reproduced from here) hammers N rows of one bank for 900,000 accesses on two cores
+`attacks/audit` (it is not on this branch; the PRAC, SRS and DREAM-R fidelity branches add it) hammers N rows of one bank for 900,000 accesses on two cores
 (about 270 ms, four epochs), with the paper-sized tables for T_S 50:
 
 | Rows hammered | Swaps | Most activations of one physical row | Most on one victim row |
