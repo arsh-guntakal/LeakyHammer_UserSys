@@ -33,10 +33,10 @@ and 3 GB per simulation, about an hour at `-j 34`) and prints Table 1.
 | **RFM** baseline BER / baseline capacity | 0.000 / 48.77 | 0.0000 / 48.769 | exact (from the legacy variant) |
 | **RFM** noise capacity | 46.71 | 46.63 | close (0.2% low) |
 | **DREAM-C** (T_TH=40) baseline BER / baseline cap / noise cap | 0.478 / 0.067 / 0.130 | 0.274 / 7.28 / 5.94 | **differs on purpose**: the report's attack was defective (below) |
-| **RRS** raw / baseline BER / baseline cap / noise cap | 46.12 / 0.42 / 0.85 / 0.91 | 46.01 (46.19 noisy) / 0.431 / 0.635 / 0.738 | approximate, not exact |
+| **RRS** raw / baseline BER / baseline cap / noise cap | 46.12 / 0.42 / 0.85 / 0.91 | 48.16 (48.29 noisy) / 0.113 / 23.59 / 6.92 (corrected plugin; the uncorrected one gave 46.01 (46.19 noisy) / 0.431 / 0.635 / 0.738) | **differs**: the report's plugin was wrong |
 | POC, PRAC and RFM | `MICRO`, 0/40 | `MICRO`, 0/40 | exact |
 | POC, DREAM-C | `d??&L`, 18/40 | `?TE??`, 9/40 | **differs on purpose** |
-| POC, RRS | `HT STX STX @ @`, 14/40 | `??? ?`, 16/40 | **not reproduced** |
+| POC, RRS | `HT STX STX @ @`, 14/40 | `?@B??`, 10/40 (uncorrected plugin: `??? ?`, 16/40) | **not reproduced** |
 
 PRAC and RFM still match the report. DREAM-C and RRS do not support the
 report's conclusions as written; see the next section.
@@ -48,10 +48,11 @@ report's conclusions as written; see the next section.
   defense stall. With those fixed (`attacks/dream/`) the same plugin leaks about
   9 Kbps at T_TH=40 and falls to near zero by T_TH=500 (table in
   [dream-c.md](dream-c.md)). The old numbers are reproducible at commit `bad71a9`.
-- **RRS is inconclusive.** The report's RRS rows are kept as they were, but
-  `latency_histogram` finds no excess of slow probes in windows of 1, so it is
-  unknown whether the channel is closed or the attack does not trigger swaps
-  ([attack-validity.md](attack-validity.md)).
+- **RRS: the report's plugin was wrong.** Corrected against the paper
+  ([fidelity/rrs.md](fidelity/rrs.md)), the plugin leaks about 23.6 Kbps at
+  T_S=50 without noise and 6.9 Kbps with it, where the report's rows (kept above as
+  the report's baseline) show under 1 Kbps. Putting the old swap size back reproduces
+  the report's rows (ablation in the same document).
 - **Units.** "Kbps" in the code is bits/s divided by 1024; the report's figures
   use 1000, so its 50 Kbps is about 48.8 here.
 
@@ -103,6 +104,16 @@ baseline: the original container's program path `/app/attack-binaries/...`
 Ramulator (1529, identical per pattern). None reaches 1530, so some original
 input is unrecovered. Capacity near BER 0.5 is very sensitive to a few bits, so
 0.069 against 0.067 is the same measurement, not a different result.
+
+> The RRS numbers below were measured with the plugin as of the organizing
+> change, and are the baseline for the report's. The plugin has since been
+> corrected against the paper and gives a different channel (see
+> [fidelity/rrs.md](fidelity/rrs.md)): at the swap threshold 50 the baseline BER
+> of the sweep falls from 0.43 to 0.113 (capacity 0.62 to 23.6 Kbps; noisy
+> 0.426 to 0.281, 0.74 to 6.9 Kbps), so the RRS channel is far less closed than
+> the report's figures say. The ablation in that file attributes the change to
+> one fix, the swap size (half the bursts per swap): with only that fix undone
+> the BER is 0.431 again.
 
 **RRS: close, not exact.** The report's RRS numbers (raw 46.12 Kbps, BER 0.42,
 capacity 0.85 and 0.91) are matched in raw rate and roughly in BER, not in

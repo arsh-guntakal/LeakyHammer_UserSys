@@ -1,0 +1,37 @@
+# Deliberate bugs in the RRS plugin's adapter, built into the simulator one at a
+# time. Each must make tests/test_rrs.py or tests/test_rrs_trace.py fail. (The
+# decisions themselves are mutation-tested through tests/mutants/rrs_core.yaml.)
+header: gem5/ext/ramulator2/ramulator2/src/dram_controller/impl/plugin/rrs.cpp
+build: [tools/build, --ramulator]
+tests: [tests/test_rrs.py, tests/test_rrs_trace.py]
+mutants:
+  - name: swap-traffic-is-counted
+    old: "      if (req_it->source_id == k_swap_source_id) {\n        if (m_dram->m_command_meta(req_it->command).is_accessing) {"
+    new: "      if (false) {\n        if (m_dram->m_command_meta(req_it->command).is_accessing) {"
+  - name: log-counts-the-physical-row
+    old: "int hrt_row = partner == -1 ? row : partner;"
+    new: "int hrt_row = row;"
+  - name: epoch-does-not-clear-the-tracker
+    old: "        m_core->new_epoch();\n"
+    new: ""
+  - name: epoch-does-not-unlock-the-mapper
+    old: "        m_addr_mapper->rit_unlock();\n"
+    new: ""
+  - name: table-insert-not-mirrored
+    old: "m_addr_mapper->rit_insert_entry(step.bank, step.a, step.b);"
+    new: ";"
+  - name: table-remove-not-mirrored
+    old: "m_addr_mapper->rit_remove_entry(step.bank, step.a, step.b);"
+    new: ";"
+  - name: a-row-is-twice-the-bursts
+    old: "m_num_cls = m_dram->get_level_size(\"column\") / m_prefetch;"
+    new: "m_num_cls = m_dram->get_level_size(\"column\") / 8;"
+  - name: swap-moves-the-wrong-rows
+    old: "      send_row(av, b, m_WR_req_id);\n      send_row(av, a, m_WR_req_id);"
+    new: "      send_row(av, a, m_WR_req_id);\n      send_row(av, a, m_WR_req_id);"
+  - name: swap-goes-to-the-wrong-bank
+    old: "av[m_bank_level] = in_rank % per_group;"
+    new: "av[m_bank_level] = 0;"
+  - name: swap-rows-logged-wrong
+    old: "<< \" dst=\" << b << \" clk=\" << m_clk << std::endl;\n      }\n      AddrVec_t av"
+    new: "<< \" dst=\" << a << \" clk=\" << m_clk << std::endl;\n      }\n      AddrVec_t av"

@@ -93,7 +93,8 @@ end-to-end test assert the first two rows):
 | DREAM-C | `UTECE` | `?TE??` | 9 / 40 |
 | RFM | `MICRO` | `MICRO` | 0 / 40 |
 | PRAC | `MICRO` | `MICRO` | 0 / 40 |
-| RRS | `MICRO` | `??? ?` | 16 / 40 |
+| RRS | `MICRO` | `?@B??` | 10 / 40 |
+| RRS before the plugin was corrected | `MICRO` | `??? ?` | 16 / 40 |
 
 The `default` noise-sweep config (68 runs), mean BER and capacity. *Default* is
 a fresh clone; *pinned* uses the original guest-path length (see below). The
@@ -108,8 +109,20 @@ the T_TH=40 variant of the `dream_threshold` sweep at commit `ff95d7b`:
 | RFM | noise | 0.0040 / 0.0048 | 46.95 / 46.63 |
 | DREAM-C | baseline | 0.2744 / not re-measured | 7.28 / not re-measured |
 | DREAM-C | noise | 0.2956 / not re-measured | 5.94 / not re-measured |
-| RRS | baseline | 0.4319 / 0.4309 | 0.619 / 0.635 |
-| RRS | noise | 0.4257 / 0.4257 | 0.737 / 0.738 |
+| RRS | baseline | 0.1134 / 0.1128 | 23.59 / 23.67 |
+| RRS | noise | 0.2809 / 0.3152 | 6.92 / 4.87 |
+| RRS before the plugin was corrected | baseline | 0.4319 / 0.4309 | 0.619 / 0.635 |
+| RRS before the plugin was corrected | noise | 0.4257 / 0.4257 | 0.737 / 0.738 |
+
+The RRS rows are the 16 runs of the `default` config for RRS (four patterns, the
+three noise rates and none), measured with the corrected plugin
+(`docs/fidelity/rrs.md`); the pinned run is 16 more with the original
+guest-path length. The "before" rows are the plugin as the report used it, kept
+as the baseline of the report's numbers: running it again with the corrected
+plugin's fixes put back reproduces them (0.4319 / 0.62 and 0.4257 / 0.74).
+Of the fixes, only the swap's size (half the bursts per swap) changes the
+channel (ablation in `docs/fidelity/rrs.md`). Note the noisy value moves with
+the guest path (0.281 default, 0.315 pinned), as for DREAM-C.
 
 If a change moves a *pinned* value, something that should not matter to the
 measurement changed; if only a *default* value moves, check the guest strings
