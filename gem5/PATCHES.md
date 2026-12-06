@@ -45,6 +45,19 @@ the DREAM-C work:
   DRFM timing inflation was reverted.
 
 `rrs.cpp` (Randomized Row-Swap) came with the original LeakyHammer artifact.
+It was then checked against the paper (`docs/fidelity/rrs.md`) and changed:
+
+- `src/dram_controller/impl/plugin/rrs.cpp`: rewritten as an adapter around
+  `rrs_core.h` (swap traffic no longer counted, a correct swap geometry and
+  re-swap, the program's row tracked, a replayable debug trace).
+- `src/dram_controller/impl/plugin/rrs_core.h`: the RRS decisions (tracker,
+  table, partner choice, eviction), header-only so tests can compile it.
+- `src/dram_controller/impl/plugin/rh_audit.h`: counts activations per physical
+  row, independently of the tracker.
+- `src/addr_mapper/impl/rit.cpp`: `is_rit_locked` no longer inserts an entry
+  for an absent row.
+- `configs/rhsc/ramulator/rrs.yaml`: tracker and table sized by the paper's
+  rule for the threshold.
 
 ## Why these live in the tree
 

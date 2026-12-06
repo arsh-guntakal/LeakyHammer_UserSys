@@ -107,6 +107,11 @@ a fresh clone; *pinned* uses the original guest-path length (see below):
 | RRS | baseline | 0.4319 / 0.4309 | 0.619 / 0.635 |
 | RRS | noise | 0.4257 / 0.4257 | 0.737 / 0.738 |
 
+The RRS rows and proof of concept are from the plugin before it was corrected
+against the paper (`docs/fidelity/rrs.md`); with the corrected plugin the
+threshold-50 baseline BER is about 0.11, so re-measure them (and the guest
+strings above) before using them as references.
+
 If a change moves a *pinned* value, something that should not matter to the
 measurement changed; if only a *default* value moves, check the guest strings
 above first.

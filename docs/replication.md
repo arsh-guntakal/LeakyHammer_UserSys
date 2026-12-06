@@ -92,7 +92,10 @@ input is unrecovered. Capacity near BER 0.5 is very sensitive to a few bits, so
 
 > The RRS numbers below were measured with the plugin as of the organizing
 > change. The plugin has since been corrected against the paper and now gives a
-> different channel (see [fidelity/rrs.md](fidelity/rrs.md)).
+> different channel (see [fidelity/rrs.md](fidelity/rrs.md)): at the swap
+> threshold 50 the baseline BER of the sweep falls from 0.43 to 0.11, so the
+> RRS channel is far less closed than the RRS figures in this file and in the
+> README say. Those figures reproduce the report, not the corrected plugin.
 
 **RRS: close, not exact.** The report's RRS numbers (raw 46.12 Kbps, BER 0.42,
 capacity 0.85 and 0.91) are matched in raw rate and roughly in BER, not in

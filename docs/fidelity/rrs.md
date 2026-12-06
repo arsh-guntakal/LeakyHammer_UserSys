@@ -73,10 +73,10 @@ where a burst is 16 columns wide).
 |---|---|---|
 | The table is updated when a swap finishes (Sec. 4.4). | When the swap that triggers it is decided. | Requests that arrive during the swap's microseconds already go to the new rows; no data is modelled, so only which row a probe activates differs. |
 | A lookup in the table adds 4 cycles to every access (Sec. 4.7). | None. | A performance cost only; not visible to the attack. |
-| Eviction chooses an unlocked tuple (Sec. 4.3). | The first unlocked tuple whose rows the tracker does not hold, in hash order; the plugin stops (`exit(1)`) if none exists. | Never reached by the attack. A configuration whose table is smaller than one epoch's locked pairs stops the run, which is how the first small test configurations failed. |
+| Eviction chooses an unlocked tuple (Sec. 4.3). | The first unlocked tuple whose rows the tracker does not hold, in hash order; the plugin stops (an uncaught exception, so gem5 exits non-zero) if none exists. | Never reached by the attack. A configuration whose table is smaller than one epoch's locked pairs stops the run, which is how the first small test configurations failed. The run is then recorded as a failed trial with the log kept (`Simulation.run` raises on a non-zero exit), never averaged in. |
 | A re-swap of a tuple from a previous epoch is not described. | The pair is undone, then the hot row (back at its home) is swapped with a new random row. The code first swapped the row the controller had activated, which after the undo held the other row's data: the innocent row moved and the hot row stayed home. | Rare (it needs a second epoch); counted as a swap and an unswap. |
 | The tuple <X,Y> becomes <X,A> and <Y,B> in a re-swap (Sec. 4.4). | The plugin swaps X with A and Y with B and installs those tuples. | The swaps move four rows (a 4-cycle), which a table of symmetric pairs describes only approximately; no data is modelled, so only which row a probe opens differs. |
-| A table or queue that is too small is a sizing error. | Several paths stop the run (`exit(1)`): a priority queue that cannot hold a swap, no unlocked pair to evict, a table overflow. | A configuration smaller than the rule above fails loudly. |
+| A table or queue that is too small is a sizing error. | Several paths stop the run: the core throws when no row is left to swap with, the table overflows or no unlocked pair can be evicted, and the plugin throws when its priority queue cannot hold a swap (the address mapper's own table-full and no-unlocked-entry checks still call `exit(1)`). gem5 exits non-zero with the message in its log, so the trial is recorded as failed. | A configuration smaller than the rule above fails loudly. |
 | Hardware CAT structures, conflict-free by construction (Sec. 6). | Ideal associative tables (`unordered_map`). | The same behavior; the cost is not modelled. |
 | DDR4, 16 banks, 128 K rows. | DDR5, 64 banks, 64 K rows. | W stays about 1.36 M (tRC 46.9 ns). |
 
@@ -103,7 +103,7 @@ threshold says).
 
 ## A long worst-case hammer: the latent-activation weakness
 
-`attacks/audit` hammers N rows of one bank for 900,000 accesses on two cores
+An audit program (not committed to this repository; the figures below were measured with it, so they cannot be reproduced from here) hammers N rows of one bank for 900,000 accesses on two cores
 (about 270 ms, four epochs), with the paper-sized tables for T_S 50:
 
 | Rows hammered | Swaps | Most activations of one physical row | Most on one victim row |
