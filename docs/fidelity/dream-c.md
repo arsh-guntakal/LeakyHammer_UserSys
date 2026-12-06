@@ -32,7 +32,7 @@ here has half the entries.
 
 | Parameter | Paper | This repository |
 |---|---|---|
-| T_TH | T_RH / 2, for T_RH 125 to 1000 (Table 6: 62, 125, 250, 500) | 40 by default (the plugin's own default is `threshold`, which has none; `DRFM_sample_ns` is 0 outside `dream.yaml`, so another config gets 280 ns rounds) (T_RH 80, below the paper's range; the attacker-favorable value the report uses); the `dream_threshold` sweep covers 40, 62, 125, 250, 500 |
+| T_TH | T_RH / 2, for T_RH 125 to 1000 (Table 6: 62, 125, 250, 500) | 40 by default (T_RH 80, below the paper's range; the attacker-favorable value the report uses); the plugin has no default of its own, `threshold` is required. The `dream_threshold` sweep covers 40, 62, 125, 250, 500. `DRFM_sample_ns` is 0 outside `dream.yaml`, so another config gets 280 ns rounds |
 | Vertical sharing k | 1, 2, 4, 8 for T_RH 125, 250, 500, 1000 | 1 in every sweep; pair T_TH 125, 250, 500 with k 2, 4, 8 to follow the paper's table |
 | Reset window | tREFW = 32 ms | 32 ms |
 | Rate-limit queue | 18 entries per sub-channel | 18 |
@@ -173,11 +173,12 @@ off and holds up to the paper's own allowance with it on.
 
 The noise sweep (`dream_threshold`: four data patterns of 100 bytes; "noise" is
 the mean over three noise rates) before and after the fixes. "Report" is the
-table in `docs/dream-c.md` at the start of this work; "rules" has the counter
+table in `docs/dream-c.md` at the start of this work (the corrected attack on the
+earlier plugin, not the original report's attack); "rules" has the counter
 rule, 32 ms reset and rate limit; "final" adds the 411 ns round. Capacity in
 Kbps, from a raw rate of 47.81:
 
-| T_TH | Baseline: report | rules | final | Noise: report | rules | final |
+| T_TH | Baseline: attack fix only | rules | final | Noise: attack fix only | rules | final |
 |---|---|---|---|---|---|---|
 | 40 | 9.19 | 10.75 | 7.28 | 8.56 | 9.57 | 5.94 |
 | 62 | 12.88 | 13.96 | 11.83 | 6.77 | 9.36 | 6.28 |
@@ -223,7 +224,7 @@ test now uses a table of 8 entries, where repeats are certain, and all 13 are ki
 ## Reproducing
 
 ```
-uv run pytest tests/test_dream_tracker.py tests/test_dream_trace.py   # 20 tests, seconds
+uv run pytest tests/test_dream_tracker.py tests/test_dream_trace.py   # 23 tests, seconds
 uv run pytest tests/test_dream.py                                     # 3 simulator runs, ~1 min
 uv run python -m leakyhammer.experiments.noise_sweep.run --config dream_mask_secrecy -j 12
 ```

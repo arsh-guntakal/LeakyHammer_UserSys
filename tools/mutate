@@ -8,8 +8,8 @@ replacement, runs the spec's tests against that copy
 killed) or passed (it survived, a bug the tests cannot see).
 
 Examples:
-    tools/mutate tests/mutants/dream_r_core.yaml
-    tools/mutate tests/mutants/dream_r_core.yaml --only atm-at-threshold
+    tools/mutate tests/mutants/dream_tracker.yaml
+    tools/mutate tests/mutants/dream_tracker.yaml --only counter-restarts-at-zero
 """
 
 import argparse

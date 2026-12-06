@@ -137,7 +137,7 @@ The replication in [docs/replication.md](docs/replication.md) next to the report
 | RRS | 0.42 / 0.431 | 0.85 / 0.635 | 0.91 / 0.738 | approximate |
 
 Each cell is *report / replicated*. The proofs of concept reproduce exactly for
-PRAC and RFM (`MICRO`, `MICRO`); DREAM-C now decodes `UTECE` as `TTE??` at 7/40
+PRAC and RFM (`MICRO`, `MICRO`); DREAM-C now decodes `UTECE` as `?TE??` at 9/40
 (the report's attack gave `d??&L` at 18/40), and RRS gets 16/40 where the report
 has 14/40. The report's RFM baseline comes from an older code state
 that was later reverted as broken (kept here as `rfm_prerevert`), and its RRS
