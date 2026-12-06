@@ -6,8 +6,7 @@ from *DREAM: Enabling Low-Overhead Rowhammer Mitigation via Directed Refresh
 Management* (Taneja and Qureshi, ISCA 2025), Sec. 5 and Sec. 6.3. The paper was
 read from its PDF (the full text), not from a summary. `docs/dream-c.md` covers
 how the defense is attacked and what the attack measured; this file covers only
-fidelity. DREAM-R, the paper's other design, is a separate defense; see
-`docs/fidelity/dream-r.md`.
+fidelity.
 
 A rank of our model is what the paper calls a sub-channel: 32 banks (8 bank
 groups of 4) that one DRFMab mitigates together, one row per bank. Our device

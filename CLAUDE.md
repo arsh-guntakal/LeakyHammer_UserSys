@@ -126,6 +126,7 @@ This project is test-driven; a change isn't done until it is tested.
     `tests/conftest.py` (`transmission_log`, `poc_log`,
     `latency_log`), which print the real formats. Do not commit data files:
     `tests/data/` is gitignored.
+  - Exception: tests of a defense's plain-C++ core (`tests/test_dream_tracker.py`, `tests/test_rh_audit.py` and the like) compile it with `g++` but need no simulator, so they are marked `integration` without `slow` and run in `-m "not slow"`.
   - `integration` + `slow`: the core library against a real simulator
     (`tests/integration/`).
   - `experiment` + `slow`: an experiment end to end (`tests/experiments/`).
