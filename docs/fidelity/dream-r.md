@@ -94,6 +94,8 @@ which rows get mitigated, which this program cannot do, so these numbers show th
 defense holding against the hammering a program can do from the guest, not that
 it holds against the worst case.
 
+The plugin never calls `RhAudit::new_window`, so the counts are not reset at refresh-window boundaries; counting across windows without a reset can only overstate what a row received within one window, so these numbers are conservative.
+
 ## Do the tests notice a broken core?
 
 `tools/mutate tests/mutants/dream_r_core.yaml` applies 13 deliberate bugs to
@@ -257,7 +259,7 @@ it.
 ## Reproducing
 
 ```
-uv run pytest tests/test_dream_r_core.py tests/test_dream_r_trace.py   # 21 tests, seconds
+uv run pytest tests/test_dream_r_core.py tests/test_dream_r_trace.py   # 22 tests, seconds
 uv run pytest tests/test_dream_r.py                                    # 4 simulator runs, ~20 s
 ```
 

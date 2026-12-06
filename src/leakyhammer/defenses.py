@@ -181,8 +181,8 @@ DEFENSES: Dict[str, Defense] = {
             plugin_impl="RRS",
             poc_message="MICRO",
         ),
-        # Not a defense: the worst-case hammering program that audits the others
-        # (attacks/audit); the configuration is a placeholder.
+        # Hammer harness, not a defense: it reuses prac.yaml only so the
+        # simulator has a valid Ramulator config.
         Defense(
             name="audit",
             config_file="prac.yaml",
