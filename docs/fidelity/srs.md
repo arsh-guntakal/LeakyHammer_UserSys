@@ -64,7 +64,7 @@ spaced 16 clocks (10 ns) by the DDR5-3200AN timing, twice a read burst: 128 read
 | The table is updated when the swap finishes. | When it is decided. | As for RRS: only which row a probe opens in the microseconds of the swap. |
 | Latent activations: each swap leaves one activation on the aggressor's original row (Sec. 5), the paper's key difference from RRS (2N + 1 over N rounds). | Measured, not assumed: the plugin logs each row's reads, writes and activations per swap, and the replay requires each swapped row to be read and written once per swap. 1,026 of 1,088 swapped rows (94%) got one activation and 62 got two (a refresh landing inside the 2 us swap closes the row). | The count per swap matches the paper's one. The N-round total is the paper's analytic result and is not measured here. |
 | A place-back restores one row. | It also moves the row that was at the restored row's home, and that row's entry is locked for the epoch (every table change locks). | A chain can take more than one epoch to drain; the paper does not say whether such a row is locked. |
-| Place-backs are spread over the epoch. | One per bank every period, all banks on the same tick. | The 64 banks' place-backs arrive as a burst once per period. |
+| Place-backs are spread over the epoch. | One per bank every period, all banks on the same tick. | The 64 banks' place-backs arrive as a burst once per period: up to 64 x 256 requests at once. `send_row` throws if the controller's priority queue refuses one; the controller this config uses (`BHDRAMController`) leaves the queue unbounded, so the throw is unreachable here and only guards a bounded controller. |
 | A full table of locked entries is not discussed (the table is sized so it cannot happen). | `activate()` throws and the simulation stops. | Reachable only with a table smaller than the rule above, which is how the first small test configurations failed. |
 | DDR4 and USIMM. | DDR5 and Ramulator2. | See the geometry row. |
 
@@ -109,6 +109,20 @@ disagreements between the address mapper's table and the core's after every chan
 (`srs_table_mismatches`, required to be 0 and 0 in every traced run).
 
 ## A long worst-case hammer, audited
+
+This section needs programs and a document that are not in this branch:
+`attacks/audit` comes with the PRAC and DREAM-R fidelity branches, and the RRS
+figure it compares with (`docs/fidelity/rrs.md`) comes with the RRS one. Once
+those are merged, a run is the proof-of-concept simulation with the audit
+programs, for example (`audit` is the attack directory; N is the number of rows
+hammered, see the programs' options)
+
+```
+uv run python -m leakyhammer.experiments.poc.main --defense srs   # attacks/audit sources, tables sized for T_S 50
+```
+
+and the plugin's `srs_audit_max_row` and `srs_audit_max_victim` statistics are
+read from the simulator's stats.
 
 `attacks/audit` hammers N rows of one bank for 900,000 accesses on two cores
 (about 240 ms, three to four epochs), with the tables sized for T_S 50. The
@@ -162,7 +176,7 @@ all 7 are killed.
 
 ```
 uv run pytest tests/test_srs_core.py tests/test_srs_trace.py   # 28 tests, seconds
-uv run pytest tests/test_srs.py                                # 3 simulator runs, ~25 s
+uv run pytest tests/integration/test_srs.py                                # 3 simulator runs, ~25 s
 uv run python -m leakyhammer.experiments.noise_sweep.run --config srs_threshold -j 32
 ```
 

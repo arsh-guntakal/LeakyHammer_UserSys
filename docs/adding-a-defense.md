@@ -55,6 +55,19 @@ A defense plugs into every experiment (noise sweep, POC) through one entry in
    uv run pytest -m "not slow"
    ```
 
+## Reusing another defense's attack
+
+A defense whose observable is the same as an existing one's needs no programs of
+its own. Set `attack_dir` on its `Defense` to the other's directory (and
+`legacy_stem` if that directory's programs have a legacy file name); the build
+compiles that source under the new defense's name. To change a build constant
+(a receiver's threshold, say), list `NAME=VALUE` in `defines`, which the build
+passes as `-D` flags, and guard the constant in the shared header with `#ifndef`
+so the default is unchanged. SRS does both: it runs RRS's programs, and `srs_low`
+lowers the receiver's swap-length floor (`RRS_SWAP_CAP_NS`) to see a single
+swap. Add the new name to `_COUNTS` in `poc/plot.py` if the log has the same
+shape.
+
 ## Writing a receiver
 
 Receivers decode one bit per window and must stay in step with the sender's

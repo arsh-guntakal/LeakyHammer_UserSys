@@ -36,7 +36,7 @@ def results_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path / "results"
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def require_simulator() -> None:
     """Skips the test unless gem5 and the attack programs are built."""
     if not paths.GEM5_BIN.exists():

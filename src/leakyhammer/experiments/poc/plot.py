@@ -42,11 +42,17 @@ class _Counts:
     threshold: float
 
 
+_SWAPS = _Counts("SWAPs", "Number of Swaps\nMeasured by the Receiver", 0.5)
+
 _COUNTS = {
     "rfm": _Counts("RFM", "Number of RFMs\nMeasured by the Receiver", 3),
-    "rrs": _Counts("SWAPs", "Number of Swaps\nMeasured by the Receiver", 0.5),
+    "rrs": _SWAPS,
+    "srs": _SWAPS,
+    "srs_low": _SWAPS,
 }
-"""Defenses whose receiver reports a count per window ("<n> RFMs/SWAPs")."""
+"""Defenses whose receiver reports a count per window ("<n> RFMs/SWAPs").
+
+SRS runs RRS's programs, so its log has the same lines."""
 
 _MESSAGE = "MICRO"
 """The text the PRAC, RFM and RRS proofs of concept send."""

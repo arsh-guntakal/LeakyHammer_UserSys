@@ -6,7 +6,7 @@ from typing import Dict, Tuple
 
 import pytest
 
-from leakyhammer import paths, sim, srs_trace
+from leakyhammer import sim, srs_trace
 from leakyhammer.defenses import get_defense
 
 RUNS = {
@@ -34,12 +34,10 @@ Traces = Dict[str, Tuple[srs_trace.SrsTrace, Path]]
 
 
 @pytest.fixture(scope="module")
-def traces(tmp_path_factory: pytest.TempPathFactory) -> Traces:
+def traces(
+    tmp_path_factory: pytest.TempPathFactory, require_simulator: None
+) -> Traces:
     """Runs the SRS proof of concept with debug on, once per variant."""
-    if not paths.GEM5_BIN.exists():
-        pytest.skip("gem5 is not built; run tools/build")
-    if not (paths.ATTACK_BIN_DIR / "srs_poc_sender").exists():
-        pytest.skip("attack programs are not built; run tools/build --attacks")
     root = tmp_path_factory.mktemp("srs_traces")
 
     def run(item: Tuple[str, Dict[str, int]]) -> Tuple[str, Path]:

@@ -1,9 +1,10 @@
 # Deliberate bugs in the SRS plugin's adapter, built into the simulator one at a
-# time. Each must make tests/test_srs.py or tests/test_srs_trace.py fail. (The
-# decisions are mutation-tested through tests/mutants/srs_core.yaml.)
+# time. Each must make tests/integration/test_srs.py or
+# tests/test_srs_trace.py fail. (The decisions are mutation-tested through
+# tests/mutants/srs_core.yaml.)
 header: gem5/ext/ramulator2/ramulator2/src/dram_controller/impl/plugin/srs.cpp
 build: [tools/build, --ramulator]
-tests: [tests/test_srs.py, tests/test_srs_trace.py]
+tests: [tests/integration/test_srs.py, tests/test_srs_trace.py]
 mutants:
   - name: table-entry-not-mirrored
     old: "m_addr_mapper->rit_set(c.bank, c.logical, c.physical, c.lock);"
