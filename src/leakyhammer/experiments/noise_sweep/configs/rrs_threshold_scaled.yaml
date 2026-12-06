@@ -1,0 +1,34 @@
+# RRS swap-threshold sweep with the attack's window scaled to the threshold.
+# The sender hammers for a fixed window and stops at the first swap it sees,
+# so in "rrs_threshold" (a fixed 20 us window) it cannot reach T_S >= 100
+# within a window: its 1-bits read as 0s (an all-ones message decodes as all
+# zeros), and the capacity collapses because the attacker runs out of time,
+# not because RRS closes the channel. Here the window is 400 ns x T_S (20 us
+# at T_S 50, the threshold that window was tuned for), so a window holds the
+# same number of activations per threshold at every T_S. The noise generator
+# is timed in ns, so its swaps per window stay constant too. The tracker and
+# table sizes are those of "rrs_threshold"; only the window differs.
+# Longest windows first: a 320 us trial with noise takes about 2.7 hours, so
+# starting those first shortens the sweep (the table sorts rows by T_S).
+# 6 thresholds x 4 patterns x (1 baseline + 3 noise) = 96 simulations.
+patterns: ["0x00", "0x55", "0xAA", "0xFF"]
+msg_bytes: 100
+variants:
+  - defense: rrs
+    overrides: {rss_threshold: 800, num_hrt_entries: 1707, num_rit_entries: 6828}
+    txn_period_ns: 320000
+  - defense: rrs
+    overrides: {rss_threshold: 400, num_hrt_entries: 3413, num_rit_entries: 13652}
+    txn_period_ns: 160000
+  - defense: rrs
+    overrides: {rss_threshold: 200, num_hrt_entries: 6827, num_rit_entries: 27308}
+    txn_period_ns: 80000
+  - defense: rrs
+    overrides: {rss_threshold: 100, num_hrt_entries: 13654, num_rit_entries: 54616}
+    txn_period_ns: 40000
+  - defense: rrs
+    overrides: {rss_threshold: 50, num_hrt_entries: 27307, num_rit_entries: 109228}
+    txn_period_ns: 20000
+  - defense: rrs
+    overrides: {rss_threshold: 40, num_hrt_entries: 34134, num_rit_entries: 136532}
+    txn_period_ns: 16000

@@ -5,6 +5,7 @@ Example:
 """
 
 import argparse
+import re
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -302,6 +303,242 @@ def report(config: SweepConfig, batch: Path) -> List[str]:
     return lines
 
 
+_SWAPS_RE = re.compile(r"rss_num_swaps:\s*(\d+)")
+"""The RRS plugin's end-of-run swap total, printed in the simulation log."""
+
+_HEADER_COLOR = "#4472c4"
+"""Header-row fill of the slide-style threshold table."""
+
+_ROW_ALT_COLOR = "#d9e1f2"
+"""Alternate-row fill of the threshold table."""
+
+
+def parse_swap_count(log_path: Union[str, Path]) -> Optional[int]:
+    """Returns the RRS plugin's total swaps from a trial log, or None.
+
+    The swap count is the RRS analogue of a time-based defense's mitigation
+    count (e.g. TPRAC's aggressor back-offs). It is a Ramulator statistic
+    printed at the end of every run, so no debug output is needed.
+    """
+    try:
+        text = Path(log_path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    match = _SWAPS_RE.search(text)
+    return int(match.group(1)) if match else None
+
+
+@dataclass(frozen=True)
+class ThresholdRow:
+    """One row of the RRS swap-threshold table.
+
+    - threshold (str): the swap threshold T_S (or the variant label).
+    - window_us (float): the attack's window per transmitted bit, in us.
+    - swaps (float | None): mean swaps over the baseline runs (ABO analogue).
+    - ber (float | None): baseline mean bit error rate.
+    - capacity (float | None): baseline channel capacity, Kbps.
+    - capacity_noise (float | None): capacity under background noise, Kbps.
+    """
+
+    threshold: str
+    window_us: float
+    swaps: Optional[float]
+    ber: Optional[float]
+    capacity: Optional[float]
+    capacity_noise: Optional[float]
+
+
+def _safe_summary(
+    records: Sequence[Dict[str, Any]], msg_bytes: int
+) -> Optional[Summary]:
+    """Returns the aggregate of records, or None if empty or a run failed."""
+    try:
+        return summarize_records(records, msg_bytes)
+    except ValueError:
+        return None
+
+
+def _mean_baseline_swaps(
+    config: SweepConfig, batch: Path, variant: NoiseVariant
+) -> Optional[float]:
+    """Returns a variant's mean swap count over its no-noise trials."""
+    counts: List[int] = []
+    for trial in trials(config):
+        if trial.variant != variant or trial.noise_rate is not None:
+            continue
+        count = parse_swap_count(batch / trial.id / "sim.log")
+        if count is not None:
+            counts.append(count)
+    return sum(counts) / len(counts) if counts else None
+
+
+def _is_number(text: str) -> bool:
+    """Returns whether "text" parses as a number."""
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
+
+
+def threshold_rows(config: SweepConfig, batch: Path) -> List[ThresholdRow]:
+    """Returns one table row per variant, in ascending T_S.
+
+    Rows are labelled by the "rss_threshold" override when present (the swap
+    threshold T_S), else by the variant's full label. When every row has a
+    T_S they are sorted by it, since a config may list its longest runs first
+    to finish sooner; otherwise they keep the config's order.
+    """
+    rows: List[ThresholdRow] = []
+    for variant in config.variants:
+        threshold = dict(variant.overrides).get("rss_threshold")
+        label = str(threshold) if threshold is not None else variant.label
+        records, _ = collect(config, batch, variant)
+        base = [r for r in records if r["params"]["noise_rate"] == 0]
+        noisy = [r for r in records if r["params"]["noise_rate"] > 0]
+        base_summary = _safe_summary(base, config.msg_bytes)
+        noise_summary = _safe_summary(noisy, config.msg_bytes)
+        rows.append(
+            ThresholdRow(
+                threshold=label,
+                window_us=variant.window_ns / 1000.0,
+                swaps=_mean_baseline_swaps(config, batch, variant),
+                ber=base_summary.ber if base_summary else None,
+                capacity=base_summary.capacity_kbps if base_summary else None,
+                capacity_noise=(
+                    noise_summary.capacity_kbps if noise_summary else None
+                ),
+            )
+        )
+    if all(_is_number(row.threshold) for row in rows):
+        rows.sort(key=lambda row: float(row.threshold))
+    return rows
+
+
+def _cell(value: Optional[float], kind: str) -> str:
+    """Formats a table value; a hyphen marks a missing one."""
+    if value is None:
+        return "-"
+    if kind == "window":
+        return f"{value:g}"
+    if kind == "swaps":
+        return f"{round(value)}"
+    if kind == "ber":
+        return f"{value:.3f}"
+    return f"{value:.1f}"  # capacity, Kbps
+
+
+CLOSED_CAPACITY_KBPS = 1.0
+"""Baseline capacity (Kbps) below which the channel counts as closed."""
+
+
+def threshold_caption(rows: Sequence[ThresholdRow]) -> str:
+    """Returns a one-line, data-driven takeaway for the table.
+
+    "Closed" is judged by capacity, not BER: a BER far from 0.5 (even above
+    it, which is a systematic inversion) still carries information, so only a
+    near-zero capacity means the channel is actually closed. The caption also
+    says whether the attack's window was fixed or varied with T_S, because a
+    fixed window can starve the sender at high T_S and look like a closed
+    channel.
+    """
+    scored = [r for r in rows if r.capacity is not None]
+    if not scored:
+        return "RRS swap-threshold sweep (incomplete)."
+    windows = sorted({r.window_us for r in rows})
+    if len(windows) == 1:
+        window_note = f"fixed {windows[0]:g} µs window"
+    else:
+        window_note = (
+            f"window scaled with T_S ({windows[0]:g}-{windows[-1]:g} µs)"
+        )
+    labels = [r.threshold for r in scored]
+    caps = [r.capacity for r in scored]
+    closed = [r.threshold for r in scored if r.capacity < CLOSED_CAPACITY_KBPS]
+    if closed:
+        verdict = (
+            f"RRS's channel closes by T_S {closed[0]} "
+            f"(capacity < {CLOSED_CAPACITY_KBPS:.0f} Kbps)"
+        )
+    else:
+        verdict = (
+            f"LeakyHammer leaks at every tested threshold "
+            f"(T_S {labels[0]}-{labels[-1]}); no threshold closes the channel"
+        )
+    return (
+        f"Takeaway: {verdict}. "
+        f"Baseline capacity {min(caps):.1f}-{max(caps):.1f} Kbps; "
+        f"{window_note}."
+    )
+
+
+def plot_threshold_table(
+    rows: Sequence[ThresholdRow],
+    out_path: Union[str, Path],
+    caption: Optional[str] = None,
+) -> None:
+    """Draws the RRS swap-threshold results as a slide-style table.
+
+    A blue header and alternating row shading; one row per swap threshold with
+    its window, mean swaps, baseline BER, baseline capacity and noise
+    capacity, and an optional takeaway caption below.
+    """
+    headers = [
+        "T_S",
+        "Window\n(µs)",
+        "Swaps",
+        "BER",
+        "Capacity\n(Kbps)",
+        "Capacity, noise\n(Kbps)",
+    ]
+    cells = [
+        [
+            row.threshold,
+            _cell(row.window_us, "window"),
+            _cell(row.swaps, "swaps"),
+            _cell(row.ber, "ber"),
+            _cell(row.capacity, "cap"),
+            _cell(row.capacity_noise, "cap"),
+        ]
+        for row in rows
+    ]
+    fig, ax = plt.subplots(figsize=(9.5, 1.4 + 0.5 * len(rows)))
+    ax.axis("off")
+    ax.set_title(
+        "RRS: LeakyHammer vs. swap threshold (T_S)",
+        fontsize=14,
+        fontweight="bold",
+        color="#c55a11",
+        pad=16,
+    )
+    table = ax.table(
+        cellText=cells, colLabels=headers, cellLoc="center", loc="center"
+    )
+    table.auto_set_font_size(False)
+    table.set_fontsize(11)
+    table.scale(1, 1.7)
+    for (row_idx, _col), cell in table.get_celld().items():
+        cell.set_edgecolor("#bfbfbf")
+        if row_idx == 0:
+            cell.set_facecolor(_HEADER_COLOR)
+            cell.set_text_props(color="white", fontweight="bold")
+        else:
+            cell.set_facecolor("white" if row_idx % 2 else _ROW_ALT_COLOR)
+    if caption:
+        fig.text(
+            0.5,
+            0.01,
+            caption,
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            wrap=True,
+            bbox=dict(boxstyle="round", fc="white", ec="#808080"),
+        )
+    fig.savefig(str(out_path), dpi=200, bbox_inches="tight")
+    plt.close(fig)
+
+
 def write_outputs(
     config: SweepConfig, batch: Path, out: Path, figures: bool = True
 ) -> None:
@@ -339,6 +576,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--no-figures", action="store_true", help="CSVs and table only"
     )
+    parser.add_argument(
+        "--table-figure",
+        action="store_true",
+        help="also write the slide-style swap-threshold table figure",
+    )
     args = parser.parse_args(argv)
 
     config = load_config(args.config)
@@ -350,6 +592,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     out = Path(args.out) if args.out else batch / "analysis"
     write_outputs(config, batch, out, figures=not args.no_figures)
     print(f"wrote CSVs{'' if args.no_figures else ' and figures'} to {out}")
+    if args.table_figure:
+        rows = threshold_rows(config, batch)
+        caption = threshold_caption(rows)
+        for suffix in ("pdf", "png"):
+            path = out / f"threshold_table.{suffix}"
+            plot_threshold_table(rows, path, caption)
+            print(f"table figure -> {path}")
     return 0
 
 

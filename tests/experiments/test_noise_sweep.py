@@ -330,3 +330,179 @@ def test_prerevert_rfm_decodes_alternating_bits_without_errors(
     assert len(record["sent"]) == 200
     assert record["errors"] == 0
     assert record["resyncs"] == 0
+
+
+@pytest.mark.unit
+def test_parse_swap_count_reads_the_plugin_stat(tmp_path: Path) -> None:
+    """The swap total comes from the plugin's 'rss_num_swaps' log line."""
+    log = tmp_path / "sim.log"
+    log.write_text(
+        "rss_swap_acts: 10\nrss_num_swaps: 1262\nrss_num_unswaps: 0\n"
+    )
+    assert nsplot.parse_swap_count(log) == 1262
+
+
+@pytest.mark.unit
+def test_parse_swap_count_missing_is_none(tmp_path: Path) -> None:
+    """A missing log or a log without the stat yields None, not an error."""
+    assert nsplot.parse_swap_count(tmp_path / "nope.log") is None
+    (tmp_path / "x.log").write_text("no swaps logged here\n")
+    assert nsplot.parse_swap_count(tmp_path / "x.log") is None
+
+
+@pytest.mark.unit
+def test_threshold_caption_open_channel_judged_by_capacity() -> None:
+    """A high BER with non-trivial capacity is open, not closed (inversion)."""
+    rows = [
+        nsplot.ThresholdRow("40", 20.0, 1500.0, 0.27, 8.0, 2.0),
+        nsplot.ThresholdRow("100", 20.0, 900.0, 0.67, 3.9, 1.5),
+    ]
+    caption = nsplot.threshold_caption(rows)
+    assert "no threshold closes the channel" in caption
+    assert "fixed 20 µs window" in caption
+
+
+@pytest.mark.unit
+def test_threshold_caption_reports_a_closed_channel() -> None:
+    """A near-zero capacity row is reported as closing the channel."""
+    rows = [
+        nsplot.ThresholdRow("50", 20.0, 1262.0, 0.11, 23.6, 6.9),
+        nsplot.ThresholdRow("800", 20.0, 40.0, 0.49, 0.2, None),
+    ]
+    caption = nsplot.threshold_caption(rows)
+    assert "closes by T_S 800" in caption
+
+
+@pytest.mark.unit
+def test_threshold_table_figure_is_drawn(tmp_path: Path) -> None:
+    """Threshold rows render to a non-empty table figure."""
+    rows = [
+        nsplot.ThresholdRow("50", 20.0, 1262.0, 0.11, 23.6, 6.9),
+        nsplot.ThresholdRow("800", 20.0, 40.0, 0.44, 0.5, None),
+    ]
+    out = tmp_path / "t.pdf"
+    nsplot.plot_threshold_table(rows, out, nsplot.threshold_caption(rows))
+    assert out.stat().st_size > 1000
+
+
+@pytest.mark.unit
+def test_threshold_rows_label_by_swap_threshold(
+    tmp_path: Path, results_root: Path, fake_gem5: Dict[str, int]
+) -> None:
+    """threshold_rows labels rows by T_S and fills baseline BER/capacity."""
+    config = ns.load_config(
+        _write(
+            tmp_path,
+            "patterns: ['0x55']\nmsg_bytes: 100\nnoise: false\n"
+            "variants:\n"
+            "  - defense: rrs\n"
+            "    overrides: {rss_threshold: 50, num_hrt_entries: 27307, "
+            "num_rit_entries: 109228}\n",
+        )
+    )
+    batch = results.batch_dir(ns.EXPERIMENT, "t")
+    for trial in ns.trials(config):
+        ns.run_trial(trial, batch)
+    rows = nsplot.threshold_rows(config, batch)
+    assert len(rows) == 1
+    assert rows[0].threshold == "50"
+    assert rows[0].ber is not None and rows[0].capacity is not None
+    assert rows[0].capacity_noise is None
+
+
+def _window_config(tmp_path: Path, *variants: str) -> ns.SweepConfig:
+    """Loads a one-pattern RRS config from "T_S:window" variant specs."""
+    lines = ["patterns: ['0xFF']", "msg_bytes: 100", "variants:"]
+    for spec in variants:
+        threshold, _, window = spec.partition(":")
+        lines.append("  - defense: rrs")
+        lines.append(f"    overrides: {{rss_threshold: {threshold}}}")
+        if window:
+            lines.append(f"    txn_period_ns: {window}")
+    return ns.load_config(_write(tmp_path, "\n".join(lines) + "\n"))
+
+
+@pytest.mark.unit
+def test_window_override_reaches_the_programs_and_the_record(
+    tmp_path: Path, results_root: Path, fake_gem5: Dict[str, int]
+) -> None:
+    """A variant's txn_period_ns is what the guest programs get and recorded."""
+    config = _window_config(tmp_path, "100:40000")
+    baseline, noisy = ns.trials(config)[0], ns.trials(config)[-1]
+    batch = results.batch_dir(ns.EXPERIMENT, "t")
+    command = " ".join(noisy.simulation(batch).command)
+    assert "40000 100 0xFF" in command
+    # The noise generator runs for 1.5x the message: 40 us x 800 bits x 1.5.
+    assert "48000000.0" in command
+    record = ns.run_trial(baseline, batch)
+    assert record["params"]["txn_period_ns"] == 40000
+
+
+@pytest.mark.unit
+def test_window_override_names_the_variant_and_default_is_unchanged(
+    tmp_path: Path,
+) -> None:
+    """Variants differing only in window are distinct; no window, no suffix."""
+    config = _window_config(tmp_path, "100", "100:40000")
+    default, scaled = config.variants
+    assert default.window_ns == ns.get_defense("rrs").txn_period_ns
+    assert default.name == "rrs_rss_threshold100"
+    assert scaled.window_ns == 40000
+    assert scaled.name == "rrs_rss_threshold100_txn_period_ns40000"
+    assert scaled.label.endswith("@40000ns")
+    assert len({t.id for t in ns.trials(config)}) == len(ns.trials(config))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("bad", ["0", "-5", "fast", "true", "1.5"])
+def test_config_rejects_a_bad_window(tmp_path: Path, bad: str) -> None:
+    """txn_period_ns must be a positive integer."""
+    with pytest.raises(ValueError, match="txn_period_ns"):
+        _window_config(tmp_path, f"100:{bad}")
+
+
+@pytest.mark.unit
+def test_threshold_rows_sorted_by_threshold_with_their_windows(
+    tmp_path: Path, results_root: Path, fake_gem5: Dict[str, int]
+) -> None:
+    """Rows come out in ascending T_S, whatever the config's order."""
+    config = _window_config(tmp_path, "200:80000", "100:40000")
+    batch = results.batch_dir(ns.EXPERIMENT, "t")
+    for trial in ns.trials(config):
+        ns.run_trial(trial, batch)
+    rows = nsplot.threshold_rows(config, batch)
+    assert [r.threshold for r in rows] == ["100", "200"]
+    assert [r.window_us for r in rows] == [40.0, 80.0]
+    caption = nsplot.threshold_caption(rows)
+    # The canned log is near-random, so both close; the lowest is named.
+    assert "closes by T_S 100" in caption
+    assert "window scaled with T_S (40-80 µs)" in caption
+
+
+@pytest.mark.unit
+def test_scaled_rrs_sweep_differs_from_the_fixed_one_only_in_window() -> None:
+    """rrs_threshold_scaled re-measures rrs_threshold with windows ∝ T_S.
+
+    The comparison between the two sweeps is only valid if the window is the
+    one thing that changes, and the T_S-50 variant (the threshold the default
+    window was tuned at) keeps the default window.
+    """
+    fixed = ns.load_config("rrs_threshold")
+    scaled = ns.load_config("rrs_threshold_scaled")
+    assert {v.overrides for v in fixed.variants} == {
+        v.overrides for v in scaled.variants
+    }
+    assert (fixed.patterns, fixed.msg_bytes) == (
+        scaled.patterns,
+        scaled.msg_bytes,
+    )
+    assert all(v.txn_period_ns is None for v in fixed.variants)
+    per_threshold = {
+        v.window_ns / dict(v.overrides)["rss_threshold"]
+        for v in scaled.variants
+    }
+    assert len(per_threshold) == 1
+    (at_50,) = [
+        v for v in scaled.variants if dict(v.overrides)["rss_threshold"] == 50
+    ]
+    assert at_50.window_ns == ns.get_defense("rrs").txn_period_ns

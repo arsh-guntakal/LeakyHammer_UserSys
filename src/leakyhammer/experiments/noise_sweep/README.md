@@ -42,12 +42,23 @@ for your own scheduler.
 | `default` | 68 | PRAC, RFM, DREAM-C, RRS; 4 data patterns; baseline + noise |
 | `quick` | 17 | the same defenses, one data pattern |
 | `dream_threshold` | 80 | DREAM-C's threshold `T_TH` in 40/62/125/250/500 |
-| `rrs_threshold` | 32 | RRS's swap threshold in 40/50 |
+| `rrs_threshold` | 96 | RRS's swap threshold in 40-800, fixed 20 us window |
+| `rrs_threshold_scaled` | 96 | the same thresholds, window 400 ns x T_S (16-320 us) |
 | `report` | 68 | The measurements behind the report's Table 1 (see `docs/replication.md`) |
 
 Keys: `variants` (a `defense`, optional plugin `overrides`, optional
-`noise_rates`, and optional `baseline`/`noise` switches that override the
-sweep-wide ones for that variant), `patterns`, `msg_bytes`, `baseline`, `noise`.
+`noise_rates`, optional `baseline`/`noise` switches that override the
+sweep-wide ones for that variant, and an optional `txn_period_ns` that
+overrides the defense's window per bit), `patterns`, `msg_bytes`, `baseline`,
+`noise`. The attack programs listen or hammer for the window minus a margin
+of 0.5-8 us, so a `txn_period_ns` must be well above that.
+
+With `--table-figure`, `plot.py` also draws the swap-threshold table
+(`threshold_table.{pdf,png}`): per T_S, the window, mean swaps, baseline BER
+and capacity, and capacity under noise. Compare `rrs_threshold` with
+`rrs_threshold_scaled`: with a fixed window the sender cannot reach a high T_S
+within one window, so the capacity there measures the attacker's budget rather
+than the defense.
 
 ## Choosing noise rates
 

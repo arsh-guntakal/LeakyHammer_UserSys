@@ -36,11 +36,14 @@ class NoiseVariant(Variant):
     - baseline (bool | None): include the no-noise runs for this variant;
       None takes the sweep's setting.
     - noise (bool | None): likewise for the noise-rate runs.
+    - txn_period_ns (int | None): overrides the defense's window per
+      transmitted bit when set.
     """
 
     noise_rates: Optional[Tuple[int, ...]] = None
     baseline: Optional[bool] = None
     noise: Optional[bool] = None
+    txn_period_ns: Optional[int] = None
 
     @property
     def rates(self: "NoiseVariant") -> Tuple[int, ...]:
@@ -48,6 +51,27 @@ class NoiseVariant(Variant):
         if self.noise_rates is not None:
             return self.noise_rates
         return self.spec.noise_rates
+
+    @property
+    def window_ns(self: "NoiseVariant") -> int:
+        """Returns the window per transmitted bit this variant uses."""
+        if self.txn_period_ns is not None:
+            return self.txn_period_ns
+        return self.spec.txn_period_ns
+
+    @property
+    def name(self: "NoiseVariant") -> str:
+        """Returns a file-safe name; an overridden window is part of it."""
+        if self.txn_period_ns is None:
+            return super().name
+        return f"{super().name}_txn_period_ns{self.txn_period_ns}"
+
+    @property
+    def label(self: "NoiseVariant") -> str:
+        """Returns a display label; an overridden window is part of it."""
+        if self.txn_period_ns is None:
+            return super().label
+        return f"{super().label}@{self.txn_period_ns}ns"
 
 
 @dataclass(frozen=True)
@@ -72,14 +96,25 @@ class SweepConfig:
 
 def _noise_variant(raw: object) -> NoiseVariant:
     """Converts one entry of "variants" (validated by "parse_variant")."""
-    base = parse_variant(raw, {"noise_rates", "baseline", "noise"})
+    base = parse_variant(
+        raw, {"noise_rates", "baseline", "noise", "txn_period_ns"}
+    )
     rates = raw.get("noise_rates")
+    period = raw.get("txn_period_ns")
+    # YAML reads "true" as a bool, which is an int subclass; reject it too.
+    if period is not None and (
+        isinstance(period, bool) or not isinstance(period, int) or period <= 0
+    ):
+        raise ValueError(
+            f"'txn_period_ns' must be a positive integer, got {period!r}"
+        )
     return NoiseVariant(
         base.defense,
         base.overrides,
         None if rates is None else tuple(int(r) for r in rates),
         raw.get("baseline"),
         raw.get("noise"),
+        period,
     )
 
 
@@ -145,6 +180,7 @@ class Trial:
             batch / self.id,
             self.noise_rate,
             dict(self.variant.overrides),
+            self.variant.txn_period_ns,
         )
 
 
@@ -195,7 +231,7 @@ def run_trial(
             "pattern": trial.pattern,
             "msg_bytes": trial.msg_bytes,
             "noise_rate": trial.noise_rate or 0,
-            "txn_period_ns": trial.variant.spec.txn_period_ns,
+            "txn_period_ns": trial.variant.window_ns,
         },
         parse_log(simulation.log_path),
         results.provenance(

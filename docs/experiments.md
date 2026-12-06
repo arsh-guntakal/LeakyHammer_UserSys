@@ -34,13 +34,19 @@ variants:
   - defense: dream
     overrides: {threshold: 62}               # plugin parameter overrides
     noise_rates: [200, 263, 325]             # optional; default per defense
+    txn_period_ns: 20000                     # optional; default per defense
 ```
 
 - `variants` are what is measured. `overrides` edit the defense's plugin
   parameters for that variant only (a per-trial copy of the Ramulator config is
   written and hashed into the record); unknown parameters are rejected.
 - Provided configs: `default` (the full 68-run matrix), `quick` (17 runs),
-  `dream_threshold` (T_TH sweep, 80 runs), `rrs_threshold` (32 runs).
+  `dream_threshold` (T_TH sweep, 80 runs), `rrs_threshold` (T_S sweep at a
+  fixed window, 96 runs), `rrs_threshold_scaled` (the same with the window
+  scaled to T_S, 96 runs).
+- `txn_period_ns` changes the window per transmitted bit (and the noise
+  generator's run time with it). It is part of the variant's name and is
+  recorded in each result's `params`.
 - `run.py` options: `--config NAME|PATH`, `-j N` (default 4), `--force`,
   `--batch NAME`, and `--dry-run`, which prints one shell command per trial.
   Feed that to `xargs -P` or a scheduler such as Slurm instead of using `-j`.

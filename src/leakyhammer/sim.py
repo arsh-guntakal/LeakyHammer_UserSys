@@ -218,16 +218,19 @@ def transmission(
     out_dir: Path,
     noise_rate: Optional[int] = None,
     config_overrides: Optional[Mapping[str, Any]] = None,
+    txn_period_ns: Optional[int] = None,
 ) -> Simulation:
     """Returns a simulation sending "msg_bytes" of a repeated bit pattern.
 
     - pattern: byte to repeat, as hex (e.g. "0x55").
     - noise_rate: if given, a third process generates background memory
       traffic at this many activations per window; None means no noise.
+    - txn_period_ns: the window per transmitted bit; None means the window
+      the defense's attack was tuned for ("Defense.txn_period_ns").
     """
     out_dir = Path(out_dir)
     config = effective_config(defense, out_dir, config_overrides)
-    window = defense.txn_period_ns
+    window = defense.txn_period_ns if txn_period_ns is None else txn_period_ns
     args = f"{window} {msg_bytes} {pattern}"
     programs: List[Path] = [defense.sender, defense.receiver]
     options = [args, args]
