@@ -77,6 +77,27 @@ def test_noise_transmission_adds_generator_process(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.regression
+def test_dream_r_noise_cycles_rows_and_other_defenses_are_unchanged(
+    tmp_path: Path,
+) -> None:
+    """DREAM-R's noise cycles 16 rows; other defenses' noise is unchanged.
+
+    Regression test: the noise generator hammered one row, which under the
+    closed-row policy (cap 16) is mostly row-buffer hits. Under DREAM-R it added
+    ~9,500 activations to ~79,000 and no DRFMsb rounds (791 -> 791), so its
+    "noise" runs were effectively silent.
+    """
+    dream_r = sim.transmission(
+        get_defense("dream_r"), "0x00", 100, tmp_path, 200
+    )
+    assert _flag(dream_r.command, "--options").endswith(";24000000.0 32 200 16")
+    for name in ("prac", "rfm", "dream", "rrs", "nomitig"):
+        other = sim.transmission(get_defense(name), "0x00", 100, tmp_path, 200)
+        assert _flag(other.command, "--options").endswith(" 32 200")
+
+
+@pytest.mark.unit
 def test_each_simulation_writes_under_its_own_directory(tmp_path: Path) -> None:
     """gem5's output goes to the trial dir so parallel runs never collide."""
     s = sim.transmission(get_defense("rfm"), "0xFF", 100, tmp_path / "t")

@@ -6,10 +6,11 @@ Rowhammer Mitigation via Directed Refresh Management* (Taneja and Qureshi,
 ISCA 2025), Sec. 4 and Appendix E, read from the PDF. DREAM-C, the paper's
 other design, is `docs/fidelity/dream-c.md` (on its own pull request).
 
-DREAM-R has **no attack** here: LeakyHammer's receiver is tuned to DREAM-C's
-rank-wide DRFMab and RFM's stalls, and a DRFMsb stalls 8 banks, not the
-channel. The simulator runs below use the RFM attack's programs as a workload
-that hammers one bank (`defenses.py`: `dream_r` borrows `attacks/rfm`).
+DREAM-R has its own LeakyHammer attack programs (`attacks/dream_r/`): LeakyHammer's
+RFM receiver is tuned to RFM's stall, and a DRFMsb stalls one bank index in all
+8 bank groups, not the channel, so its receiver sits in another bank group (see
+"Does DREAM-R leak a covert channel?"). The simulator runs before that section
+use the sender as a workload that hammers one bank.
 
 ## Mechanism
 
@@ -107,13 +108,148 @@ other survivor, clearing the ATM count when a row enters a DAR, changes nothing
 because the count is already zero whenever the register is empty, so it is not
 listed. The auditor (`tests/mutants/rh_audit.yaml`) kills 5 of 5.
 
+## Does DREAM-R leak a covert channel? (LeakyHammer)
+
+LeakyHammer turns a RowHammer defense's preventive action into a timing channel
+when a sender can trigger the action and a receiver can see its delay. We asked
+whether DREAM-R's delayed DRFMsb does this the way PRAC's back-off and RFM's
+stall do. In short:
+
+- **At the memory controller**, ATM re-opens the selection-timing leak that MINT
+  was designed to avoid.
+- **From userspace**, the DRFMsb leaks across bank groups, but weakly: a bit
+  error rate of about 0.27 on alternating data and 4.5-5.8 Kbps, against 15.9
+  Kbps for RFM in the same simulator.
+- **In the sender's own bank**, it looks as if there is no channel, because
+  ordinary row-buffer contention drowns the DRFMsb. Measuring there gives the
+  wrong answer (see "The same-bank pitfall").
+
+### The memory controller: ATM leaks MINT's selection
+
+Secure MINT mitigates only at the window boundary, so the stall's timing reveals
+nothing about which activation was secretly selected (the DREAM paper, Sec. 2.4,
+rests MINT's security on the attacker not learning the selection). DREAM-R's ATM
+instead forces a DRFMsb mid-window, ATM-TH+1 (=21) activations after the selected
+row is sampled, so the stall lands at within-window phase `selected_slot + 21`.
+Driving the core directly, the entropy of the forced stall's within-window phase
+is 0 bits with ATM off (every stall at the boundary) and 6.54 of a possible 6.63
+bits with ATM on: the stall timing leaks almost the whole secret selection. The
+parameter-revision alternative (Sec. 4.4: PARA p=1/85, MINT W=97) keeps
+mitigation at the boundary and does not leak. Whether this is observable from
+userspace was not tested.
+
+### The userspace channel
+
+DREAM-R has its own attack programs (`attacks/dream_r/`). The sender hammers one
+bank (bank group 7, bank 3), as RFM's sender does. The receiver probes two rows
+of **bank group 0, bank 3**, counts the probes in each 20 us window whose latency
+is 250-600 ns, and reads a 1 when the count exceeds 4. It prints its per-window
+counts so a threshold can be tuned offline.
+
+The receiver is in another bank group on purpose: a DRFMsb mitigates bank index 3
+of every bank group, so the sender's DRFMsbs stall the receiver's bank, while the
+sender's row-buffer contention does not reach it. With 100-byte messages and no
+added noise (`dream_r_channel`, live receiver):
+
+| Variant                                 | BER, alternating | BER, all four patterns | Capacity (Kbps) |
+|-----------------------------------------|------------------|------------------------|-----------------|
+| DREAM-R, DRFMsb on                      | 0.272            | 0.324                  | 4.5             |
+| DREAM-R, DRFMsb disabled (tracker off) | 0.500            | 0.500                  | 0               |
+| no mitigation, plain controller         | 0.500            | 0.500                  | 0               |
+| RFM (reference, receiver in the sender's bank) | 0.139     | 0.177                  | 15.9            |
+
+"Alternating" is the 0x55 and 0xAA patterns; a constant pattern can be "decoded"
+by always guessing one bit. Capacity is the raw 48.8 Kbps times 1 - H(mean BER
+over all four patterns). The two controls fire no DRFMsbs, so the information
+comes from the DRFMsb.
+
+The signal is specific to the DRFMsb's bank. A receiver in bank group 0, **bank
+2**, which the sender's DRFMsbs do not cover, gets a best-threshold BER of 0.485
+with the DRFMsb on (13,720 fired) and 0.497 off. That also rules out an effect
+that reaches every bank, such as the controller's priority queue holding up the
+whole channel while a DRFMsb waits.
+
+**Under noise.** The noise generator cycles 16 rows of the sender's bank
+(`Defense.noise_row_count`; a single row is mostly row-buffer hits under the
+closed-row policy and triggered no DRFMsbs, so a first noise sweep measured
+nothing). The setting is the time between its accesses, so 100 ns is the
+heaviest. With the sender idle, the heaviest noise raises DRFMsb rounds from 791
+to 1,389.
+
+| Noise (ns) | none  | 600   | 325   | 200   | 100   |
+|------------|-------|-------|-------|-------|-------|
+| DRFMsb on, BER alternating | 0.272 | 0.319 | 0.289 | 0.296 | 0.286 |
+| DRFMsb on, BER all patterns | 0.324 | 0.321 | 0.309 | 0.300 | 0.302 |
+| DRFMsb disabled, BER (all) | 0.500 | 0.500 | 0.500 | 0.500 | 0.500 |
+
+The channel survives, and capacity stays 4.5-5.8 Kbps. Noise moves errors
+between patterns instead of adding them: it raises the count in every window
+against a fixed threshold, so the idle pattern gets worse (0.19 to 0.29 at the
+heaviest noise) while sustained hammering gets better (0.56 to 0.35). The
+receiver's built-in threshold is the best possible one at every level. The
+lightest noise (600) being slightly worse than the heaviest is unexplained, about
+3 standard errors at this message size.
+
+**Why it is weak, and why 0xFF fails.** One DRFMsb stalls a bank for 240 ns, and
+the receiver sees only part of what the sender causes: it probes for 12 of every
+20 us (the window minus an 8 us margin), so sustained hammering raises its mean
+count only from about 4.0 to 4.5 hits per window. The receiver's own probing also
+triggers DREAM-R in its bank, about one DRFMsb per window (737 over a run with
+the sender idle). Each sender DRFMsb clears every register of its group, the
+receiver's included, so when the sender hammers every window the receiver's own
+DRFMsbs fall from 737 to 183 and the net gain is about 1.4 stalls per window, not
+the 2.2 the sender causes. With the threshold set on alternating data, the
+all-hammer level sits on it and 0xFF decodes at chance (0.56). The alternating
+patterns are easier partly because an idle window right after a hammer window is
+quieter (3.7 hits against 4.0 for a steady idle), probably because the sender's
+DRFMsbs have just cleared the receiver's own cycle; this was not traced window by
+window.
+
+### The same-bank pitfall
+
+The first measurements put the receiver in the sender's own bank, as RFM's
+receiver does, and found no difference between DRFMsb on and off (best-threshold
+BER 0.167 on, 0.135 off). There the sender's accesses delay the receiver's probes
+directly, a row-buffer contention channel that needs no defense: with the DRFMsb
+disabled, the receiver decodes at BER 0.000 in the 440-500 ns band. That signal
+is much stronger than the DRFMsb's and hides it, and the narrow 250-350 ns band
+used at first missed most of the stall as well. A measurement of any DRFM-style
+defense needs the receiver outside the sender's bank.
+
+### Caveats
+
+- One configuration: DDR5-3200, closed-row policy with a cap of 16, one sender
+  bank.
+- Our DRFMsb is a per-bank command, sent one per bank group back to back (see
+  "The model's DRFMsb"), so the eight banks stall within a few clocks rather than
+  at one instant. A simultaneous DRFMsb might be more or less observable.
+- The noise generator targets the sender's own bank, so its DRFMsbs resemble the
+  sender's. Noise from unrelated banks was not tested.
+- The bank-2 and same-bank numbers come from the best-threshold decoder, which
+  picks its threshold from the same data; the table above is from the live
+  receiver. At 1,600 bits per cell the standard error is about 0.011.
+- The LeakyHammer paper's PRAC and RFM channels (28.8 and 46.3 Kbps at its lowest
+  noise level) were measured on its own setup; the RFM row above is this
+  repository's replication of RFM, not the paper's number.
+
+Reproducing: `run.py --config dream_r_channel -j 16` runs the 48-trial sweep and
+`plot.py --config dream_r_channel` prints the table and, for receivers that dump
+counts, the best-threshold BER per variant. The receiver prints a per-window
+`[RECV] Counts:` line; `metrics.parse_counts` and `metrics.optimal_bit_ber` read
+it.
+
 ## What is not shown
 
 - **The tolerated-TRH analysis** (Appendix A and B: the revised p and W, ATM's
   bound). The parameters follow Table 4 but their security is not re-derived.
 - **The performance results** (Fig. 9, Table 5 slowdowns).
-- **An attack on DREAM-R.** A receiver for a bank-group-wide stall would need
-  its own calibration (`latency_histogram`).
+- **A better receiver, or other noise.** The receiver counts hits in one band
+  against a fixed threshold. Correlating spike times with the sender's clock,
+  longer windows, or repeating each bit were not tried, and noise from banks
+  other than the sender's is untested.
+- **Whether the ATM selection leak is observable from userspace.** It is shown at
+  the controller only; the cross-bank receiver makes it testable.
+- **A fix** for the channel.
 - **Mutation testing of the plugin and the simulator-level replay.** The core is
   mutation-tested (above); the replay is exercised on synthetic good and bad logs
   (`tests/test_dream_r_trace.py`).

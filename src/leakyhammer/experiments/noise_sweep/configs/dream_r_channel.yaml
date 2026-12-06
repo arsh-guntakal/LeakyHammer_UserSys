@@ -1,0 +1,30 @@
+# LeakyHammer covert-channel measurement for DREAM-R (see docs/fidelity/dream-r.md).
+# 100-byte messages, all four patterns (the alternating ones, 0x55 and 0xAA, are
+# the discriminator). The DREAM-R receiver probes bank group 0, bank 3 while the
+# sender hammers bank group 7, bank 3: a DRFMsb stalls both, but the sender's
+# row-buffer contention does not reach the receiver.
+#
+#   rfm              positive control: a known channel (baseline only)
+#   dream_r          DRFMsbs fire (baseline + noise)
+#   dream_r (off)    control: tracker disabled, 0 DRFMsbs (baseline + noise)
+#   nomitig          no plugin at all (baseline only)
+#
+# Run: python -m leakyhammer.experiments.noise_sweep.run --config dream_r_channel
+# The noise generator cycles 16 rows of the sender's bank (dream_r's
+# noise_row_count), so its activations trigger DRFMsbs that also stall the
+# receiver's bank. Noise rates are the ns between its accesses (smaller =
+# more noise), wider than RFM's 200-325 because those were tuned for RFM.
+patterns: ["0x00", "0x55", "0xAA", "0xFF"]
+msg_bytes: 100
+baseline: true
+noise: false
+variants:
+  - defense: rfm
+  - defense: dream_r
+    noise: true
+    noise_rates: [100, 200, 325, 600]
+  - defense: dream_r
+    overrides: {mint_window: 100000000, atm_threshold: 1000000000}
+    noise: true
+    noise_rates: [100, 200, 325, 600]
+  - defense: nomitig

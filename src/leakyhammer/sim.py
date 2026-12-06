@@ -240,7 +240,12 @@ def transmission(
         # the noise runs' results.
         attack_period = window * msg_bytes * 8 * 1.5
         programs.append(paths.ATTACK_BIN_DIR / "mr_noise")
-        options.append(f"{attack_period:.1f} {NOISE_ROW_IDX} {noise_rate}")
+        noise_args = f"{attack_period:.1f} {NOISE_ROW_IDX} {noise_rate}"
+        # Only defenses that set a row count pass one, so every other
+        # defense's noise command (and the stack it lands on) is unchanged.
+        if defense.noise_row_count is not None:
+            noise_args += f" {defense.noise_row_count}"
+        options.append(noise_args)
         num_cpu = NOISE_PROCESS_COUNT
     return Simulation(
         _gem5_command(out_dir, num_cpu, config, programs, options),

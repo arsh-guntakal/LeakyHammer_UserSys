@@ -9,7 +9,7 @@ import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Sequence, Union
+from typing import List, Optional, Sequence, Tuple, Union
 
 PARSE_ERROR = -30
 """Value of "SimResult.errors" when the log has no sent/received bits."""
@@ -220,3 +220,54 @@ def parse_poc(path: Union[str, Path]) -> PocResult:
         sum(a != b for a, b in zip(sent_bits, received_bits)),
         int(resyncs.group(1)) if resyncs else None,
     )
+
+
+_COUNTS = re.compile(r"\[(?:[A-Z]+-)*RECV\] Counts:([ \d-]*)")
+
+
+def pattern_bits(pattern_hex: str, n: int) -> str:
+    """Returns the first "n" sent bits of a repeated byte pattern, MSB first.
+
+    A transmission repeats one data byte (e.g. "0x55") through the message;
+    bit i is bit (7 - i mod 8) of that byte, matching the senders.
+    """
+    byte = int(pattern_hex, 16)
+    return "".join(str((byte >> (7 - (i % 8))) & 1) for i in range(n))
+
+
+def parse_counts(path: Union[str, Path]) -> List[int]:
+    """Returns a receiver's per-window band-hit counts, or [] if none.
+
+    Some receivers (e.g. DREAM-R's) print one "[RECV] Counts: ..." line of the
+    raw per-window spike count, so a band/threshold can be re-tuned offline. A
+    value of -1 marks a window the receiver skipped while resynchronizing.
+    """
+    path = Path(path)
+    if not path.exists():
+        return []
+    text = path.read_text(encoding="utf-8", errors="replace")
+    match = _COUNTS.search(text)
+    if not match:
+        return []
+    return [int(x) for x in match.group(1).split()]
+
+
+def optimal_bit_ber(counts: Sequence[int], sent: str) -> Tuple[float, int, str]:
+    """Returns the lowest 1-bit-decoder BER over all thresholds and polarities.
+
+    Judges whether per-window counts carry a usable covert channel without
+    assuming the decoder's threshold or sign: for every threshold it tries
+    decoding bit 1 as "count > threshold" (normal) and "count <= threshold"
+    (inverted), over the windows the receiver did not skip (count >= 0).
+    Returns (ber, threshold, polarity); a BER near 0.5 means no usable channel.
+    """
+    pairs = [(c, b == "1") for c, b in zip(counts, sent) if c >= 0]
+    if not pairs:
+        return (0.5, 0, "none")
+    best: Tuple[float, int, str] = (1.0, 0, "none")
+    for threshold in range(max(c for c, _ in pairs) + 1):
+        normal = sum((c > threshold) != s for c, s in pairs) / len(pairs)
+        inverted = sum((c <= threshold) != s for c, s in pairs) / len(pairs)
+        best = min(best, (normal, threshold, "normal"))
+        best = min(best, (inverted, threshold, "inverted"))
+    return best

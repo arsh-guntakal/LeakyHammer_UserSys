@@ -26,8 +26,15 @@ class Defense:
       in that YAML, which "config_overrides" edit. None if the defense has no
       tunable plugin parameters.
     - txn_period_ns (int): sender/receiver window length per transmitted bit.
-    - noise_rates (tuple[int, ...]): noise-generator access rates swept in
-      the noise experiments (activations per window).
+    - noise_rates (tuple[int, ...]): noise-generator settings swept in the
+      noise experiments: the time between its accesses, in ns (smaller means
+      more noise; see "attacks/noise/mr_noise.cc").
+    - noise_row_count (int | None): rows the noise generator cycles through.
+      None keeps the generator's default of one row and leaves the noise
+      command unchanged, so existing defenses' guest strings (and results) stay
+      byte-identical. One row is mostly row-buffer hits under a closed-row
+      policy with a cap, so a defense whose trigger counts row activations per
+      row (DREAM-R) needs several rows for the noise to activate anything.
     - poc_options (str): arguments of the proof-of-concept sender and
       receiver, after the program name.
     - poc_message (str | None): text the POC transmits, when it sends text.
@@ -51,6 +58,7 @@ class Defense:
     roles: Tuple[str, ...] = ALL_ROLES
     attack_dir: Optional[str] = None
     legacy_stem: Optional[str] = None
+    noise_row_count: Optional[int] = None
 
     @property
     def source_dir(self: "Defense") -> Path:
@@ -138,8 +146,9 @@ DEFENSES: Dict[str, Defense] = {
             attack_dir="legacy/rfm_prerevert",
             legacy_stem="rfm",
         ),
-        # DREAM-R has no attack of its own; it runs the RFM attack's programs
-        # as a workload that hammers one bank.
+        # DREAM-R has its own attack programs in "attacks/dream_r/": the sender
+        # hammers one bank (as RFM's does); the receiver is tuned to the DRFMsb
+        # stall band, which differs from RFM's (see "docs/fidelity/dream-r.md").
         Defense(
             name="dream_r",
             config_file="dream_r.yaml",
@@ -148,8 +157,20 @@ DEFENSES: Dict[str, Defense] = {
             poc_options="20000 5 aa",
             plugin_impl="DREAMR",
             poc_message="MICRO",
-            attack_dir="rfm",
-            legacy_stem="rfm",
+            noise_row_count=16,
+        ),
+        # No RowHammer mitigation at all (no plugin), same DRAM/timing/mapper
+        # and closed-row policy as the others. A clean baseline: any channel
+        # here is pre-existing row-buffer contention (DRAMA), not a defense's
+        # doing. Reuses the DREAM-R attack programs so the comparison is exact.
+        Defense(
+            name="nomitig",
+            config_file="nomitig.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 aa",
+            poc_message="MICRO",
+            attack_dir="dream_r",
         ),
         Defense(
             name="rrs",

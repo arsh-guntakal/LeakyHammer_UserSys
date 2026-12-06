@@ -28,7 +28,18 @@ from leakyhammer.experiments.noise_sweep.main import (
     load_config,
     trials,
 )
-from leakyhammer.metrics import SimResult, Summary, summarize
+from leakyhammer.metrics import (
+    SimResult,
+    Summary,
+    optimal_bit_ber,
+    parse_counts,
+    pattern_bits,
+    summarize,
+)
+
+ALTERNATING_PATTERNS = ("0x55", "0xAA")
+"""Patterns an optimal 1-bit decoder cannot win trivially (a constant pattern
+is matched by a decoder that always guesses that one bit)."""
 
 CSV_COLUMNS = ["rate", "pattern", "sent", "received", "time", "errors"]
 """Columns of the per-defense CSVs, as the figure code reads them."""
@@ -302,10 +313,47 @@ def report(config: SweepConfig, batch: Path) -> List[str]:
     return lines
 
 
+def optimal_decoder_report(config: SweepConfig, batch: Path) -> List[str]:
+    """Returns an optimal-decoder BER table for receivers that dump Counts.
+
+    For each variant whose baseline logs carry a per-window "[RECV] Counts:"
+    line (e.g. DREAM-R's receiver), the best 1-bit decoder (threshold and
+    polarity) is applied to the alternating patterns. Returns no lines when no
+    variant dumped counts, so it adds nothing for defenses whose receiver does
+    not. A variant whose BER is no lower than a no-mitigation control's carries
+    no defense-specific channel (see "docs/fidelity/dream-r.md").
+    """
+    lines: List[str] = []
+    for variant in config.variants:
+        bers: List[float] = []
+        for trial in trials(config):
+            if trial.variant != variant or trial.noise_rate:
+                continue
+            if trial.pattern not in ALTERNATING_PATTERNS:
+                continue
+            counts = parse_counts(batch / trial.id / "sim.log")
+            if not counts:
+                continue
+            sent = pattern_bits(trial.pattern, len(counts))
+            bers.append(optimal_bit_ber(counts, sent)[0])
+        if bers:
+            if not lines:
+                lines.append(
+                    "optimal 1-bit decoder, alternating patterns "
+                    "(lower = more leakage):"
+                )
+            lines.append(f"  {variant.label:<40}{sum(bers) / len(bers):>8.3f}")
+    return lines
+
+
 def write_outputs(
     config: SweepConfig, batch: Path, out: Path, figures: bool = True
 ) -> None:
-    """Writes per-variant CSVs (and figures) into "out"."""
+    """Writes per-variant CSVs (and figures) into "out".
+
+    The capacity figure's axes are tuned per defense, so a defense without a
+    style gets its CSVs only.
+    """
     out.mkdir(parents=True, exist_ok=True)
     for variant in config.variants:
         records, _ = collect(config, batch, variant)
@@ -317,7 +365,7 @@ def write_outputs(
             continue
         csv = out / f"noise_ber_{variant.name}.csv"
         frame(noisy).to_csv(csv, index=False)
-        if figures:
+        if figures and variant.defense in _STYLES:
             plot_capacity(
                 csv,
                 out / f"noise_{variant.name}.pdf",
@@ -347,6 +395,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"No results at {batch}; run the sweep first", file=sys.stderr)
         return 1
     print("\n".join(report(config, batch)))
+    decoder = optimal_decoder_report(config, batch)
+    if decoder:
+        print("\n".join(decoder))
     out = Path(args.out) if args.out else batch / "analysis"
     write_outputs(config, batch, out, figures=not args.no_figures)
     print(f"wrote CSVs{'' if args.no_figures else ' and figures'} to {out}")

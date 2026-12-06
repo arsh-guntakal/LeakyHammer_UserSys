@@ -40,7 +40,9 @@ variants:
   parameters for that variant only (a per-trial copy of the Ramulator config is
   written and hashed into the record); unknown parameters are rejected.
 - Provided configs: `default` (the full 68-run matrix), `quick` (17 runs),
-  `dream_threshold` (T_TH sweep, 80 runs), `rrs_threshold` (32 runs).
+  `dream_threshold` (T_TH sweep, 80 runs), `rrs_threshold` (32 runs),
+  `dream_r_channel` (the DREAM-R covert channel against its controls, 48 runs;
+  see `docs/fidelity/dream-r.md`).
 - `run.py` options: `--config NAME|PATH`, `-j N` (default 4), `--force`,
   `--batch NAME`, and `--dry-run`, which prints one shell command per trial.
   Feed that to `xargs -P` or a scheduler such as Slurm instead of using `-j`.

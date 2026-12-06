@@ -279,6 +279,33 @@ def test_capacity_figure_rejects_unknown_defense(
         )
 
 
+@pytest.mark.unit
+@pytest.mark.regression
+def test_a_defense_without_a_figure_style_still_gets_its_csvs(
+    results_root: Path, fake_gem5: Dict[str, int], tmp_path: Path
+) -> None:
+    """Noise runs of a defense with no figure style write CSVs, not a crash.
+
+    Regression test: "write_outputs" drew a capacity figure for every variant
+    with noise runs, so the "dream_r_channel" config (DREAM-R has noise runs
+    and no style) crashed with a KeyError after printing its table.
+    """
+    config = ns.load_config(
+        _write(
+            tmp_path,
+            "patterns: ['0x55']\nbaseline: false\n"
+            "variants: [{defense: dream_r, noise_rates: [100, 200]}]",
+        )
+    )
+    batch = results.batch_dir("noise_sweep", "t")
+    for trial in ns.trials(config):
+        ns.run_trial(trial, batch)
+    out = tmp_path / "out"
+    nsplot.write_outputs(config, batch, out, figures=True)
+    assert (out / "noise_ber_dream_r.csv").exists()
+    assert not list(out.glob("*.pdf"))
+
+
 @pytest.mark.experiment
 @pytest.mark.slow
 def test_one_real_trial_end_to_end(

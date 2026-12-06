@@ -4,14 +4,16 @@ Covert channels against RowHammer defenses, simulated on gem5 + Ramulator2.
 This repository extends the artifact of the MICRO 2025 paper
 [*Understanding and Mitigating Covert and Side Channel Vulnerabilities
 Introduced by RowHammer Defenses*](https://arxiv.org/abs/2503.17891)
-([original artifact](https://github.com/CMU-SAFARI/LeakyHammer)) to ask whether two
-newer defenses, **DREAM-C** and **RRS**, are as leaky as the standardized PRAC
-and RFM. The course report that accompanies this work is not part of the repository.
+([original artifact](https://github.com/CMU-SAFARI/LeakyHammer)) to ask whether
+newer defenses, **DREAM-C**, **DREAM-R** and **RRS**, are as leaky as the
+standardized PRAC and RFM. The course report that accompanies this work is not
+part of the repository.
 
 | Defense | Ramulator2 plugin | Attack programs |
 |---|---|---|
 | PRAC, RFM | original artifact | `src/leakyhammer/attacks/{prac,rfm}/` |
 | DREAM-C | `dream.cpp` (ours) | `src/leakyhammer/attacks/dream/` |
+| DREAM-R | `dream_r.cpp` (ours) | `src/leakyhammer/attacks/dream_r/` |
 | RRS | `rrs.cpp` (original artifact) | `src/leakyhammer/attacks/rrs/` |
 
 ## Layout
@@ -144,6 +146,17 @@ numbers could not be recovered from history; both are explained in
 [docs/replication.md](docs/replication.md). The DREAM-C T_TH sweep is the
 `dream_threshold` config; its earlier results are in [docs/dream-c.md](docs/dream-c.md)
 and were not re-run.
+
+**DREAM-R** (this branch, not in the report's Table 1) was also checked for a
+LeakyHammer channel. Its DRFMsb stalls one bank index in every bank group, so a
+receiver in a *different bank group* of the sender's bank index sees it, without
+the same-bank row-buffer contention that otherwise masks it: a weak channel, bit
+error rate 0.27 on alternating data (0.32 over all four patterns) and 4.5-5.8
+Kbps, which survives noise that triggers DRFMsbs (0.29-0.32) and is absent (0.50)
+when the DRFMsb is disabled. A receiver in the sender's own bank, as RFM's is,
+wrongly suggests there is no channel. ATM also leaks MINT's secret selection at
+the memory controller. See [docs/fidelity/dream-r.md](docs/fidelity/dream-r.md);
+reproduce with the `dream_r_channel` noise-sweep config.
 
 ## What was verified
 
