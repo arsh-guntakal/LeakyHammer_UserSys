@@ -63,6 +63,17 @@ the DREAM-C work:
   `srs_audit_max_row` and `srs_audit_max_victim`.
 - `src/addr_mapper/impl/rit.{h,cpp}`: `rit_set` and `rit_erase`, single entries
   without a pair, which a permutation table needs.
+- `src/dram_controller/impl/plugin/tprac.cpp`: TPRAC's timing-based RFM
+  scheduler, ported from the TPRAC authors' artifact (listed in
+  `src/dram_controller/CMakeLists.txt`; see `docs/tprac.md`).
+- `src/dram/impl/DDR5-VRR.cpp`: a comment (see `docs/dream-c.md` for why the
+  DRFM timing inflation was reverted); PRAC's row-cycle timings (`nRAS`, `nRP`,
+  `nRC`, `nRTP`, `nWR`) are assigned the specified values instead of raised
+  with `max()` (this changes results: `docs/fidelity/prac.md`); and a start-up
+  print of the effective values, so a run's log records them.
+- `src/dram_controller/impl/plugin/prac/prac.cpp`: `reset_period_ns` (every
+  counter clears once per tREFW; set to 32 ms in `prac.yaml` and `tprac.yaml`)
+  and the `prac_peak_count` / `prac_peak_at_mitigation` statistics.
 
 `rrs.cpp` (Randomized Row-Swap) came with the original LeakyHammer artifact.
 It was then checked against the paper (`docs/fidelity/rrs.md`) and changed:

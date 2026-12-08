@@ -41,6 +41,7 @@ target_sources(
   impl/plugin/schelper.cpp
   impl/plugin/dream.cpp
   impl/plugin/dream_r.cpp
+  impl/plugin/tprac.cpp
 
   impl/plugin/blockhammer/blockhammer_throttler.h 
   impl/plugin/blockhammer/blockhammer_util.h 

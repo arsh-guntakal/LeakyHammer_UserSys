@@ -126,6 +126,38 @@ def test_overrides_reject_defense_without_plugin(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
+def test_an_override_can_name_another_plugin_of_the_config(
+    tmp_path: Path,
+) -> None:
+    """ "PRAC.abo_threshold" sets PRAC's threshold inside TPRAC's config.
+
+    TPRAC runs on PRAC, and a pairing of window and back-off threshold needs
+    both; a defense with no plugin of its own (PRAC) can be swept this way too.
+    """
+    path = sim.effective_config(
+        get_defense("tprac"),
+        tmp_path,
+        {"tb_rfm_window_ns": 6070, "PRAC.abo_threshold": 995},
+    )
+    plugins = yaml.safe_load(path.read_text())["MemorySystem"][
+        "BHDRAMController"
+    ]["plugins"]
+    by_impl = {
+        p["ControllerPlugin"]["impl"]: p["ControllerPlugin"] for p in plugins
+    }
+    assert by_impl["PRAC"]["abo_threshold"] == 995
+    assert by_impl["TPRAC"]["tb_rfm_window_ns"] == 6070
+    other = sim.effective_config(
+        get_defense("prac"), tmp_path / "p", {"PRAC.abo_threshold": 64}
+    )
+    assert "abo_threshold: 64" in other.read_text()
+    with pytest.raises(ValueError, match="Expected one"):
+        sim.effective_config(
+            get_defense("prac"), tmp_path, {"DREAM.threshold": 1}
+        )
+
+
+@pytest.mark.unit
 def test_poc_uses_defense_specific_options(tmp_path: Path) -> None:
     """DREAM's POC passes its message text; PRAC uses its longer window."""
     assert _flag(

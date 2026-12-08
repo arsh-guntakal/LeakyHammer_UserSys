@@ -531,12 +531,15 @@ class DDR5VRR : public IDRAM, public Implementation {
 
       if (prac_enabled) {
         std::cout << "[Ramulator::DDR5-VRR] <PRAC ENABLED> Timings are updated automatically. " << std::endl;
-        // Table 343 JEDEC 79-5C_v1.30
-        m_timing_vals("nRAS") = std::max((int) JEDEC_rounding_DDR5(16, tCK_ps), m_timing_vals("nRAS"));
-        m_timing_vals("nRP") = std::max((int) JEDEC_rounding_DDR5(36, tCK_ps), m_timing_vals("nRP"));
-        m_timing_vals("nRC") = std::max((int) JEDEC_rounding_DDR5(52, tCK_ps), m_timing_vals("nRC"));
-        m_timing_vals("nRTP") = std::max((int) JEDEC_rounding_DDR5(5, tCK_ps), m_timing_vals("nRTP"));
-        m_timing_vals("nWR") = std::max((int) JEDEC_rounding_DDR5(10, tCK_ps), m_timing_vals("nWR"));
+        // The row-cycle timings of PRAC (JEDEC 79-5C, Table 343): some are
+        // longer than the speed bin's and some shorter, so they are assigned,
+        // not raised with max(), which left tRAS, tWR and tRTP at the speed
+        // bin's longer values and the row cycle 32% too long.
+        m_timing_vals("nRAS") = JEDEC_rounding_DDR5(16, tCK_ps);
+        m_timing_vals("nRP") = JEDEC_rounding_DDR5(36, tCK_ps);
+        m_timing_vals("nRC") = JEDEC_rounding_DDR5(52, tCK_ps);
+        m_timing_vals("nRTP") = JEDEC_rounding_DDR5(5, tCK_ps);
+        m_timing_vals("nWR") = JEDEC_rounding_DDR5(10, tCK_ps);
 
         // Table 347
         m_timing_vals("nRFM1") = std::max((int) ((2 * m_BRC + 1) * JEDEC_rounding_DDR5(tRRFsb_TABLE[0][density_id], tCK_ps)), m_timing_vals("nRFM1"));
@@ -568,6 +571,12 @@ class DDR5VRR : public IDRAM, public Implementation {
           throw ConfigurationError("In \"{}\", timing {} is not specified!", get_name(), m_timings(i));
         }
       }      
+
+      // The row-cycle timings PRAC changes, as finally used (after the PRAC
+      // adjustment and any user override), so a run's log records them.
+      for (auto name : {"nRAS", "nRP", "nRC", "nRTP", "nWR"}) {
+        std::cout << "[Ramulator::DDR5-VRR] " << name << ": " << m_timing_vals(name) << std::endl;
+      }
 
       // Set read latency
       m_read_latency = m_timing_vals("nCL") + m_timing_vals("nBL");
