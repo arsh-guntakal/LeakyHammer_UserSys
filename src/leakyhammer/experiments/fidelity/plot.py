@@ -476,7 +476,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     protocol = records[PROTOCOL_TRIAL]
     pd.DataFrame(protocol["checks"]).to_csv(out / "protocol.csv", index=False)
     plot_protocol(config, protocol, out / "protocol.pdf")
-    plot_timeline(config, records[TIMELINE_TRIAL], out / "timeline.pdf")
+    plot_timeline(
+        config, records[TIMELINE_TRIAL], out / f"{config.defense}-timeline.pdf"
+    )
 
     print(table.to_string(index=False))
     print(f"bound: {config.bound}")

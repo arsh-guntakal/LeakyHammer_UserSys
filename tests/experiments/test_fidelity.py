@@ -273,7 +273,7 @@ def test_both_figures_and_their_tables_are_drawn(
     """A finished batch becomes two figures and two CSVs."""
     assert fidelityplot.main(["--config", "prac", "--batch", "t"]) == 0
     analysis = finished_batch / "analysis"
-    for name in ("hammer.pdf", "protocol.pdf", "timeline.pdf"):
+    for name in ("hammer.pdf", "protocol.pdf", "prac-timeline.pdf"):
         assert (analysis / name).stat().st_size > 1000
     assert "rows" in (analysis / "hammer.csv").read_text()
     assert "Held" not in (analysis / "protocol.csv").read_text()

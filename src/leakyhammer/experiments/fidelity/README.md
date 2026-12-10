@@ -20,7 +20,7 @@ Two checks, the same for every defense, with one figure each:
    specified values. The figure draws one back-off against the specified
    timeline and tabulates each property with how many back-offs held it.
 
-3. **Timeline** (`timeline.pdf`). One thread hammers five rows two apart, with PRAC's
+3. **Timeline** (`prac-timeline.pdf`). One thread hammers five rows two apart, with PRAC's
    `debug: true`; the plugin prints the clock of every activation and every
    mitigation. One subplot per row draws its counter against time (zoomed on the first two back-offs; the run before them is a straight climb), with a red
    line at each alert, a dashed green line at each mitigation that refreshed
@@ -52,7 +52,7 @@ config with the threshold override) and `result.json`. A hammer's record has
 the `peak`; the protocol record has every back-off (in clocks) and the checks.
 `plot` refuses a batch with a missing or failed trial, and writes to
 `results/fidelity/<batch>/analysis/`: `hammer.pdf`, `hammer.csv`,
-`protocol.pdf`, `protocol.csv`, `timeline.pdf`.
+`protocol.pdf`, `protocol.csv`, `prac-timeline.pdf`.
 
 ## What it does not show
 
