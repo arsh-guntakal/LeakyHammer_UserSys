@@ -12,7 +12,7 @@ Example:
 import argparse
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import matplotlib
 
@@ -20,6 +20,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 
@@ -278,30 +279,56 @@ def _counter_steps(
     return clocks, values
 
 
+TIMELINE_RC = {
+    "font.family": "serif",
+    "font.serif": ["STIXGeneral"],
+    "mathtext.fontset": "stix",
+    "font.size": 9,
+    "axes.linewidth": 0.6,
+    "pdf.fonttype": 42,
+}
+"""Matplotlib settings that give the timeline a paper's look: a Times-like
+serif, thin axes and fonts that embed as text."""
+
+ZOOM_PAD_US = 0.7
+"""Microseconds the zoomed column shows before the first alert and after the
+last back-off."""
+
+
+def _alert_rows(record: Dict[str, Any]) -> List[int]:
+    """Returns, per back-off, the row that raised the alert.
+
+    That is the row with the highest counter when the alert was asserted; of
+    rows tied at the threshold, the one that got there first.
+    """
+    rows = []
+    for episode in record["episodes"]:
+        latest: Dict[int, Tuple[int, int]] = {}
+        for kind, row, count, clk in record["events"]:
+            if clk < episode["assert_clk"]:
+                # A mitigation leaves the row at zero.
+                latest[row] = (count if kind == "ACT" else 0, clk)
+        rows.append(min(latest, key=lambda r: (-latest[r][0], latest[r][1])))
+    return rows
+
+
 def plot_timeline(
     config: FidelityConfig, record: Dict[str, Any], out_path: Path
 ) -> None:
     """Draws each hammered row's counter against the alerts and the stalls.
 
-    One subplot per row, top to bottom in the order the recovery reset them.
-    A red line marks an alert, a dashed green line a mitigation that refreshed
-    the row (and reset its counter), and a grey band the time the bank was
-    stalled for the recovery.
+    One row of subplots per hammered row, ordered by when the recovery reset
+    it; the left column is the whole run and the right one zooms on the
+    back-offs. A grey band is the time the bank was stalled for the recovery.
+    A red line marks an alert, drawn only on the row whose activation raised
+    it; the other rows are annotated where they were refreshed.
     """
-    plt.rcParams.update({"font.size": STYLE["font_size"]})
     tck_us = record["tck_ns"] / 1000
     rfm_clk = record["timings"]["nRFM1"]
     episodes = record["episodes"]
     stalls = [(e["recovery_clk"], e["delay_clk"] + rfm_clk) for e in episodes]
     origin = min(clk for _, _, _, clk in record["events"])
-    # Show only a little before the first alert and after the last back-off:
-    # the counters' climb to the threshold takes hundreds of microseconds and
-    # would squeeze the events into a line.
-    margin = 6 / tck_us
-    shown = (
-        episodes[0]["assert_clk"] - margin,
-        episodes[-1]["normal_clk"] + margin,
-    )
+    end = max(clk for _, _, _, clk in record["events"])
 
     def us(clk: float) -> float:
         """Returns a clock as microseconds since the first activation."""
@@ -316,71 +343,124 @@ def plot_timeline(
         )
 
     rows = sorted(record["rows"], key=first_reset)
-    fig, axes = plt.subplots(
-        len(rows), 1, figsize=(7.2, 1.15 * len(rows) + 1.2), sharex=True
+    alerts = {
+        row: [
+            us(e["assert_clk"])
+            for e, r in zip(episodes, _alert_rows(record))
+            if r == row
+        ]
+        for row in rows
+    }
+    zoom = (
+        us(episodes[0]["assert_clk"]) - ZOOM_PAD_US,
+        us(episodes[-1]["normal_clk"]) + ZOOM_PAD_US,
     )
-    for ax, row in zip(axes, rows):
-        clocks, values = _counter_steps(record["events"], row)
-        ax.step(
-            [us(x) for x in clocks],
-            values,
-            where="post",
-            label="Row counter",
-            **STYLE["counter"],
+    stall_spans = [(us(a), us(b)) for a, b in stalls]
+    ceiling = 1250
+    with plt.rc_context(TIMELINE_RC):
+        fig, axes = plt.subplots(
+            len(rows),
+            2,
+            figsize=(7.16, 0.95 * len(rows) + 0.9),
+            sharey=True,
+            gridspec_kw={"width_ratios": [1, 1], "wspace": 0.06},
         )
-        ax.axhline(config.threshold, color="black", linestyle=":", linewidth=1)
-        for start, end in stalls:
-            ax.axvspan(
-                us(start),
-                us(end),
-                label="Bank stalled",
-                facecolor=STYLE["stall"]["color"],
-                edgecolor=STYLE["stall"]["color"],
-                alpha=STYLE["stall"]["alpha"],
-                linewidth=0.8,
+        for r, row in enumerate(rows):
+            clocks, values = _counter_steps(record["events"], row)
+            for c, ax in enumerate(axes[r]):
+                ax.step(
+                    [us(x) for x in clocks],
+                    values,
+                    where="post",
+                    color="#1f3a5f",
+                    linewidth=1.0,
+                )
+                for start, stop in stall_spans:
+                    ax.axvspan(
+                        start, stop, facecolor="#d9d9d9", edgecolor="none"
+                    )
+                for x in alerts[row]:
+                    ax.axvline(x, color="#a61e1e", linewidth=1.0)
+                ax.set_xlim(*((0, us(end)) if c == 0 else zoom))
+                ax.set_ylim(0, ceiling)
+                ax.set_yticks([0, 500, 1000])
+                for side in ("top", "right"):
+                    ax.spines[side].set_visible(False)
+                ax.tick_params(width=0.6, length=2.5)
+                if c == 1:
+                    ax.tick_params(labelleft=False)
+                if r < len(rows) - 1:
+                    ax.tick_params(labelbottom=False)
+            axes[r][0].text(
+                0.015, 0.8, f"Row {row}", transform=axes[r][0].transAxes
             )
-        for episode in episodes:
-            ax.axvline(
-                us(episode["assert_clk"]),
-                label="Alert raised",
-                **STYLE["alert"],
+        _annotate_timeline(axes, rows, alerts, stall_spans, record, us)
+        axes[-1][0].set_xlabel("Time since the first activation (\u00b5s)")
+        axes[-1][1].set_xlabel("Time since the first activation (\u00b5s)")
+        fig.suptitle("PRAC Timeline", fontsize=11, y=0.995)
+        fig.text(0.02, 0.5, "Counter value", rotation=90, va="center")
+        fig.subplots_adjust(left=0.09, right=0.99, top=0.93, bottom=0.12)
+        fig.savefig(out_path)
+        plt.close(fig)
+
+
+def _annotate_timeline(
+    axes: np.ndarray,
+    rows: List[int],
+    alerts: Dict[int, List[float]],
+    stall_spans: List[Tuple[float, float]],
+    record: Dict[str, Any],
+    us: Callable[[float], float],
+) -> None:
+    """Labels the zoomed column in place of a legend.
+
+    Alerts get an arrow and a label on the rows that raised them, the first
+    stall a double-headed arrow with a label below it, and the second row's
+    reset an arrow to where its counter dropped.
+    """
+    arrow = {"arrowstyle": "-|>", "color": "black", "linewidth": 0.7}
+    top, bottom = axes[0][1], axes[-1][1]
+    for ax, row in ((top, rows[0]), (bottom, rows[-1])):
+        for x in alerts[row]:
+            # Text sits on the side with room: left of a late alert, right of
+            # an early one.
+            side = 1 if ax is top else -1
+            ax.annotate(
+                "",
+                xy=(x + side * 0.05, 600),
+                xytext=(x + side * 0.9, 600),
+                arrowprops=arrow,
             )
-        for kind, r, count, clk in record["events"]:
-            if kind == "RFM" and r == row and count > 0:
-                ax.axvline(us(clk), label="Row refreshed", **STYLE["refresh"])
-        ax.set_xlim(us(shown[0]), us(shown[1]))
-        ax.set_ylim(0, config.threshold * 1.25)
-        ax.text(0.01, 0.55, f"Row {row}", transform=ax.transAxes, fontsize=8)
-        ax.set_yticks([0, config.threshold])
-    axes[0].set_title(
-        f"{config.defense.upper()}: five rows hammered two apart, "
-        f"N_BO = {config.threshold}",
-        fontsize=STYLE["font_size"],
+            ax.text(
+                x + side * 0.95,
+                600,
+                "Alert raised",
+                ha="left" if side > 0 else "right",
+                va="center",
+            )
+    for start, stop in stall_spans:
+        top.annotate(
+            "",
+            xy=(start, 330),
+            xytext=(stop, 330),
+            arrowprops={**arrow, "arrowstyle": "<|-|>"},
+        )
+        top.text((start + stop) / 2, 250, "Bank stalled", ha="center", va="top")
+    row = rows[1]
+    drop = us(
+        min(
+            clk
+            for kind, r, count, clk in record["events"]
+            if kind == "RFM" and r == row and count > 0
+        )
     )
-    fig.text(
-        0.0,
-        0.55,
-        "Counter value",
-        rotation=90,
-        va="center",
-        fontsize=STYLE["font_size"],
+    axes[1][1].annotate(
+        "",
+        xy=(drop + 0.03, 500),
+        xytext=(drop + 0.7, 500),
+        arrowprops=arrow,
     )
-    axes[-1].set_xlabel("Time since the first activation (us)")
-    handles: Dict[str, Any] = {}
-    for ax in axes:
-        for handle, label in zip(*ax.get_legend_handles_labels()):
-            handles.setdefault(label, handle)
-    fig.legend(
-        list(handles.values()),
-        list(handles),
-        loc="lower center",
-        ncol=len(handles),
-        frameon=False,
-        fontsize=9,
-    )
-    fig.tight_layout(rect=(0, 0.05, 1, 1))
-    fig.savefig(out_path, bbox_inches="tight")
-    plt.close(fig)
+    axes[1][1].text(drop + 0.75, 500, "Row refreshed", ha="left", va="center")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

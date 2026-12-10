@@ -22,7 +22,7 @@ Two checks, the same for every defense, with one figure each:
 
 3. **Timeline** (`timeline.pdf`). One thread hammers five rows two apart, with PRAC's
    `debug: true`; the plugin prints the clock of every activation and every
-   mitigation. One subplot per row draws its counter against time (zoomed on the first two back-offs), with a red
+   mitigation. One subplot per row draws its counter against time (left: the whole run; right: zoomed on the first two back-offs), with a red
    line at each alert, a dashed green line at each mitigation that refreshed
    the row (and reset its counter) and a grey band for the time the bank was
    stalled by the recovery. A recovery resets four rows per bank, so the fifth
