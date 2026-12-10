@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import matplotlib
+import matplotlib.patches
 
 # Headless-safe; must be selected before pyplot is first imported.
 matplotlib.use("Agg")
@@ -356,12 +357,12 @@ def plot_timeline(
         us(episodes[-1]["normal_clk"]) + ZOOM_PAD_US,
     )
     stall_spans = [(us(a), us(b)) for a, b in stalls]
-    ceiling = 1250
+    ceiling = 1400
     with plt.rc_context(TIMELINE_RC):
         fig, axes = plt.subplots(
             len(rows),
             2,
-            figsize=(7.16, 0.95 * len(rows) + 0.9),
+            figsize=(7.16, 0.63 * len(rows) + 0.9),
             sharey=True,
             gridspec_kw={"width_ratios": [1, 1], "wspace": 0.06},
         )
@@ -380,13 +381,35 @@ def plot_timeline(
                         start, stop, facecolor="#d9d9d9", edgecolor="none"
                     )
                 for x in alerts[row]:
-                    ax.axvline(x, color="#a61e1e", linewidth=1.0)
+                    ax.axvline(
+                        x, color="#a61e1e", linewidth=2.0, linestyle="--"
+                    )
                 ax.set_xlim(*((0, us(end)) if c == 0 else zoom))
                 ax.set_ylim(0, ceiling)
-                ax.set_yticks([0, 500, 1000])
+                ax.set_yticks([0, config.threshold])
+                ax.set_yticklabels(["0", f"{config.threshold}\n($N_{{BO}}$)"])
                 for side in ("top", "right"):
                     ax.spines[side].set_visible(False)
                 ax.tick_params(width=0.6, length=2.5)
+                if c == 0:
+                    ax.add_patch(
+                        matplotlib.patches.Rectangle(
+                            (zoom[0], 0),
+                            zoom[1] - zoom[0],
+                            ceiling,
+                            fill=False,
+                            edgecolor="black",
+                            linewidth=0.8,
+                        )
+                    )
+                    if r == 0:
+                        ax.text(
+                            zoom[1] + 0.02 * us(end),
+                            0.6 * ceiling,
+                            "zoomed",
+                            va="center",
+                            fontsize=8,
+                        )
                 if c == 1:
                     ax.tick_params(labelleft=False)
                 if r < len(rows) - 1:
@@ -398,8 +421,8 @@ def plot_timeline(
         axes[-1][0].set_xlabel("Time since the first activation (\u00b5s)")
         axes[-1][1].set_xlabel("Time since the first activation (\u00b5s)")
         fig.suptitle("PRAC Timeline", fontsize=11, y=0.995)
-        fig.text(0.02, 0.5, "Counter value", rotation=90, va="center")
-        fig.subplots_adjust(left=0.09, right=0.99, top=0.93, bottom=0.12)
+        fig.text(0.015, 0.5, "Counter value", rotation=90, va="center")
+        fig.subplots_adjust(left=0.11, right=0.99, top=0.93, bottom=0.12)
         fig.savefig(out_path)
         plt.close(fig)
 
@@ -427,13 +450,13 @@ def _annotate_timeline(
             side = 1 if ax is top else -1
             ax.annotate(
                 "",
-                xy=(x + side * 0.05, 600),
-                xytext=(x + side * 0.9, 600),
+                xy=(x + side * 0.05, 1200),
+                xytext=(x + side * 0.9, 1200),
                 arrowprops=arrow,
             )
             ax.text(
                 x + side * 0.95,
-                600,
+                1200,
                 "Alert raised",
                 ha="left" if side > 0 else "right",
                 va="center",
@@ -441,11 +464,11 @@ def _annotate_timeline(
     for start, stop in stall_spans:
         top.annotate(
             "",
-            xy=(start, 330),
-            xytext=(stop, 330),
+            xy=(start, 520),
+            xytext=(stop, 520),
             arrowprops={**arrow, "arrowstyle": "<|-|>"},
         )
-        top.text((start + stop) / 2, 250, "Bank stalled", ha="center", va="top")
+        top.text((start + stop) / 2, 430, "Bank stalled", ha="center", va="top")
     row = rows[1]
     drop = us(
         min(
@@ -456,11 +479,11 @@ def _annotate_timeline(
     )
     axes[1][1].annotate(
         "",
-        xy=(drop + 0.03, 500),
-        xytext=(drop + 0.7, 500),
+        xy=(drop + 0.03, 600),
+        xytext=(drop + 0.7, 600),
         arrowprops=arrow,
     )
-    axes[1][1].text(drop + 0.75, 500, "Row refreshed", ha="left", va="center")
+    axes[1][1].text(drop + 0.75, 600, "Row refreshed", ha="left", va="center")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
