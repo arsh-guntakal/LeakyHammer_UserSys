@@ -89,6 +89,11 @@ class Defense:
         """Returns the compiled multi-threaded hammering program."""
         return paths.ATTACK_BIN_DIR / f"{self.name}_hammer"
 
+    @property
+    def probe(self: "Defense") -> Path:
+        """Returns the compiled latency probe (with an optional hammer)."""
+        return paths.ATTACK_BIN_DIR / f"{self.name}_probe"
+
 
 _PRAC_NOISE = (275, 475, 1075, 1975)
 """Endpoints (275, 1975) and the ~88%-intensity knee point (475)."""
@@ -299,7 +304,7 @@ DEFENSES: Dict[str, Defense] = {
             txn_period_ns=20000,
             noise_rates=(),
             poc_options="",
-            roles=("hammer",),
+            roles=("hammer", "probe"),
         ),
         # SRS has no attack of its own; it runs RRS's programs, which hammer two
         # rows of one bank until the defense swaps them.

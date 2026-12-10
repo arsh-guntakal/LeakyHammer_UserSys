@@ -1,0 +1,193 @@
+"""The idle-vs-hammered experiment: probe trials, their table and figure."""
+
+from pathlib import Path
+from typing import Any, Callable, Dict, Optional
+
+import pytest
+
+from leakyhammer import metrics, results, sim
+from leakyhammer.experiments.idle_vs_hammered import main as ivh
+from leakyhammer.experiments.idle_vs_hammered import plot as ivhplot
+
+_TRACKED = ivh.load_config("default")
+
+
+def _config(accesses: int = 50) -> ivh.ProbeConfig:
+    """Returns the tracked config with a short probe."""
+    return ivh.ProbeConfig(
+        "t",
+        accesses,
+        _TRACKED.probe_rows,
+        _TRACKED.hammer_rows,
+        _TRACKED.stride,
+        _TRACKED.defenses,
+    )
+
+
+def _probe_log(
+    count: int = 50,
+    spikes: Optional[Dict[int, int]] = None,
+    counters: str = "",
+) -> str:
+    """Returns a probe's log: 130 ns accesses with "spikes" (index: ns)."""
+    spikes = spikes or {}
+    lines = [f"[LAT] {spikes.get(i, 130)}" for i in range(count)]
+    return "\n".join(lines) + "\n" + counters
+
+
+def _fake_run(
+    log_text: str, seen: Optional[Dict[str, Any]] = None
+) -> Callable[..., Path]:
+    """Returns a stand-in for "Simulation.run" that writes "log_text"."""
+
+    def run(self: sim.Simulation, timeout: Optional[float] = None) -> Path:
+        if seen is not None:
+            seen["command"] = self.command
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        self.log_path.write_text(log_text)
+        return self.log_path
+
+    return run
+
+
+@pytest.mark.unit
+def test_latencies_are_read_in_order(tmp_path: Path) -> None:
+    """Every "[LAT]" line comes back, in order, and other lines are ignored."""
+    log = tmp_path / "sim.log"
+    log.write_text("noise\n[LAT] 130\n[LAT] 1500\nmore [LAT] 7\n[LAT] 131\n")
+    assert metrics.parse_probe_latencies(log) == [130, 1500, 131]
+
+
+@pytest.mark.unit
+def test_a_log_without_latencies_is_an_error(tmp_path: Path) -> None:
+    """A crashed run must not yield an empty trace that looks like silence."""
+    log = tmp_path / "sim.log"
+    log.write_text("gem5 crashed\n")
+    with pytest.raises(ValueError, match="no probe latencies"):
+        metrics.parse_probe_latencies(log)
+
+
+@pytest.mark.unit
+def test_hammered_and_idle_trials_differ_only_in_the_hammer(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The idle run starts the same two-CPU program with zero hammer rows."""
+    commands = {}
+    for kind in ivh.CASES:
+        seen: Dict[str, Any] = {}
+        monkeypatch.setattr(
+            sim.Simulation, "run", _fake_run(_probe_log(), seen)
+        )
+        record = ivh.run_trial(
+            _config(),
+            _TRACKED.defenses[0],
+            kind,
+            results.batch_dir("idle_vs_hammered", kind),
+        )
+        assert record["status"] == "ok", record["error"]
+        commands[kind] = " ".join(seen["command"])
+    assert "--num-cpu=2" in commands["idle"]
+    assert "--num-cpu=2" in commands["hammered"]
+    assert "0 50 128 2" in commands["idle"]
+    assert "2 50 128 2" in commands["hammered"]
+
+
+@pytest.mark.unit
+def test_the_window_override_reaches_the_tprac_run(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The paper's window is written into the config the run uses."""
+    monkeypatch.setattr(sim.Simulation, "run", _fake_run(_probe_log()))
+    tprac = _TRACKED.defenses[1]
+    batch = results.batch_dir("idle_vs_hammered", "w")
+    ivh.run_trial(_config(), tprac, "idle", batch)
+    assert "tb_rfm_window_ns: 6070" in (
+        batch / "tprac_idle" / "ramulator.yaml"
+    ).read_text(encoding="utf-8")
+
+
+@pytest.mark.unit
+def test_counters_are_stored_when_the_log_has_them(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Alerts and periodic RFMs are stored; counters the log lacks are not."""
+    log = _probe_log(counters="      prac_num_recovery: 3\n")
+    monkeypatch.setattr(sim.Simulation, "run", _fake_run(log))
+    record = ivh.run_trial(
+        _config(),
+        _TRACKED.defenses[0],
+        "hammered",
+        results.batch_dir("idle_vs_hammered", "c"),
+    )
+    assert record["counters"] == {"prac_num_recovery": 3}
+
+
+@pytest.mark.unit
+def test_a_short_trace_is_a_failed_trial(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A probe that stopped early is recorded as failed, not drawn."""
+    monkeypatch.setattr(sim.Simulation, "run", _fake_run(_probe_log(10)))
+    record = ivh.run_trial(
+        _config(),
+        _TRACKED.defenses[0],
+        "idle",
+        results.batch_dir("idle_vs_hammered", "s"),
+    )
+    assert record["status"] == "failed"
+    assert "10 of 50" in record["error"]
+
+
+@pytest.mark.unit
+def test_table_and_figure_are_drawn_from_four_traces(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The summary counts each trace's slow accesses; the figure is written."""
+    batch = results.batch_dir("idle_vs_hammered", "t")
+    for case in _TRACKED.defenses:
+        for kind in ivh.CASES:
+            spikes = (
+                {5: 1500} if (case.name, kind) == ("prac", "hammered") else {}
+            )
+            monkeypatch.setattr(
+                sim.Simulation, "run", _fake_run(_probe_log(spikes=spikes))
+            )
+            ivh.run_trial(_config(), case, kind, batch)
+    monkeypatch.setattr(ivh, "load_config", lambda *_: _config())
+    monkeypatch.setattr(ivhplot, "load_config", lambda *_: _config())
+    assert ivhplot.main(["--config", "default", "--batch", "t"]) == 0
+    table = ivhplot.summary_table(
+        _config(), ivhplot.load_records(_config(), batch)
+    )
+    slow = {(r.defense, r.case): r.slow_accesses for r in table.itertuples()}
+    assert slow == {
+        ("PRAC", "idle"): 0,
+        ("PRAC", "hammered"): 1,
+        ("TPRAC", "idle"): 0,
+        ("TPRAC", "hammered"): 0,
+    }
+    assert (batch / "analysis" / ivhplot.FIGURE_FILE).stat().st_size > 0
+
+
+@pytest.mark.unit
+def test_a_missing_trial_stops_the_plot(results_root: Path) -> None:
+    """No figure is drawn from a batch that lacks a trial."""
+    with pytest.raises(FileNotFoundError):
+        ivhplot.load_records(
+            _config(), results.batch_dir("idle_vs_hammered", "none")
+        )
+
+
+@pytest.mark.slow
+@pytest.mark.experiment
+def test_the_probe_sees_the_alert_only_when_hammered(
+    require_simulator: None, results_root: Path
+) -> None:
+    """Under PRAC the hammered probe sees back-off stalls; the idle one none."""
+    config = ivh.ProbeConfig("e2e", 3000, 128, 2, 2, _TRACKED.defenses[:1])
+    batch = results.batch_dir("idle_vs_hammered", "e2e")
+    idle = ivh.run_trial(config, config.defenses[0], "idle", batch)
+    hammered = ivh.run_trial(config, config.defenses[0], "hammered", batch)
+    assert idle["status"] == hammered["status"] == "ok"
+    assert max(idle["latencies"]) < 1300
+    assert max(hammered["latencies"]) > 1300

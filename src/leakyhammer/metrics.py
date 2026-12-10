@@ -549,6 +549,19 @@ def parse_row_events(path: Union[str, Path]) -> List[RowEvent]:
     ]
 
 
+def parse_probe_latencies(path: Union[str, Path]) -> List[int]:
+    """Returns the latency (ns) of every access the latency probe timed.
+
+    Raises "ValueError" when the log has none, for example because gem5
+    crashed before the probe printed.
+    """
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    latencies = [int(v) for v in re.findall(r"^\[LAT\] (\d+)$", text, re.M)]
+    if not latencies:
+        raise ValueError(f"{path}: no probe latencies found")
+    return latencies
+
+
 def parse_counter(path: Union[str, Path], name: str) -> int:
     """Returns a plugin counter printed at the end of a run.
 

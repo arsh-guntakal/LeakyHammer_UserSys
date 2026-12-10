@@ -1,0 +1,151 @@
+"""Draws a latency probe's accesses, idle against hammered, for each defense.
+
+One subplot per (defense, case), the same axes throughout, so a defense whose
+mitigation does not depend on the hammering looks the same in both. Also writes
+a table of what each trace holds. Example:
+
+    python -m leakyhammer.experiments.idle_vs_hammered.plot --config default
+"""
+
+import argparse
+import statistics
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence
+
+import matplotlib
+
+# Headless-safe; must be selected before pyplot is first imported.
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt
+import pandas as pd
+
+from leakyhammer import results
+from leakyhammer.experiments.fidelity.plot import TIMELINE_RC
+from leakyhammer.experiments.idle_vs_hammered.main import (
+    CASES,
+    EXPERIMENT,
+    ProbeConfig,
+    load_config,
+    trial_name,
+)
+
+SLOW_NS = 300
+"""Latency above which an access counts as stalled: a normal access takes
+about 130 ns, and the shortest stall (a periodic RFM) adds 350 ns."""
+
+FIGURE_FILE = "idle-vs-hammered.pdf"
+"""Name of the figure written in the batch's "analysis" directory."""
+
+
+def load_records(config: ProbeConfig, batch: Path) -> Dict[str, Dict[str, Any]]:
+    """Returns the record of each trial, by name.
+
+    Raises "FileNotFoundError" for a trial that was never run and
+    "RuntimeError" for one that failed: nothing is drawn from a failure.
+    """
+    records = {}
+    for case in config.defenses:
+        for kind in CASES:
+            name = trial_name(case.name, kind)
+            record = results.load_record(batch / name)
+            if record is None:
+                raise FileNotFoundError(f"{name}: not run; run.py first")
+            if record["status"] != "ok":
+                raise RuntimeError(f"{name} failed: {record['error']}")
+            records[name] = record
+    return records
+
+
+def summary_table(
+    config: ProbeConfig, records: Dict[str, Dict[str, Any]]
+) -> pd.DataFrame:
+    """Returns one row per trace: its typical and slow accesses and counters."""
+    rows = []
+    for case in config.defenses:
+        for kind in CASES:
+            record = records[trial_name(case.name, kind)]
+            latencies: List[int] = record["latencies"]
+            slow = [v for v in latencies if v > SLOW_NS]
+            counters = record["counters"]
+            rows.append(
+                {
+                    "defense": case.label,
+                    "case": kind,
+                    "median_ns": statistics.median(latencies),
+                    "slow_accesses": len(slow),
+                    "longest_ns": max(latencies),
+                    "alerts": counters.get("prac_num_recovery", 0),
+                    "periodic_rfms": counters.get("tprac_num_tb_rfm", 0),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def plot_traces(
+    config: ProbeConfig,
+    records: Dict[str, Dict[str, Any]],
+    out_path: Path,
+) -> None:
+    """Draws every trace as latency against access index, one subplot each."""
+    top = max(max(r["latencies"]) for r in records.values())
+    with plt.rc_context(TIMELINE_RC):
+        fig, axes = plt.subplots(
+            len(config.defenses) * len(CASES),
+            1,
+            figsize=(3.5, 0.78 * len(config.defenses) * len(CASES) + 0.9),
+            sharex=True,
+            sharey=True,
+        )
+        panels = iter(axes)
+        for case in config.defenses:
+            for kind in CASES:
+                ax = next(panels)
+                latencies = records[trial_name(case.name, kind)]["latencies"]
+                ax.plot(latencies, color="#1f3a5f", linewidth=0.5)
+                ax.set_xlim(0, len(latencies))
+                ax.set_ylim(0, top * 1.35)
+                ax.set_yticks([0, 1000, 2000])
+                for side in ("top", "right"):
+                    ax.spines[side].set_visible(False)
+                ax.tick_params(width=0.6, length=2.5)
+                ax.text(
+                    0.012,
+                    0.97,
+                    f"{case.label}, {kind}",
+                    transform=ax.transAxes,
+                    va="top",
+                )
+        axes[-1].set_xlabel("Memory access index")
+        fig.suptitle("Probe Latency, Idle and Hammered", fontsize=10, y=0.995)
+        fig.text(0.015, 0.5, "Access latency (ns)", rotation=90, va="center")
+        fig.subplots_adjust(left=0.17, right=0.98, top=0.93, bottom=0.1)
+        fig.savefig(out_path)
+        plt.close(fig)
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    """Command-line entry point; returns the process exit status."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument(
+        "--config", required=True, help="config name or YAML path"
+    )
+    parser.add_argument("--batch", default=None)
+    args = parser.parse_args(argv)
+
+    config = load_config(args.config)
+    batch = results.batch_dir(EXPERIMENT, args.batch or config.name)
+    records = load_records(config, batch)
+    out = batch / "analysis"
+    out.mkdir(parents=True, exist_ok=True)
+    table = summary_table(config, records)
+    table.to_csv(out / "summary.csv", index=False)
+    print(table.to_string(index=False))
+    plot_traces(config, records, out / FIGURE_FILE)
+    print(f"wrote {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

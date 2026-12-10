@@ -315,6 +315,35 @@ def hammer(
     )
 
 
+def probe(
+    defense: Defense,
+    out_dir: Path,
+    hammer_rows: int,
+    accesses: int,
+    probe_rows: int,
+    stride: int,
+    config_overrides: Optional[Mapping[str, Any]] = None,
+) -> Simulation:
+    """Returns a simulation of the latency probe, hammered or idle.
+
+    One thread times "accesses" flushed loads over "probe_rows" rows of one
+    bank; a second hammers "hammer_rows" rows of another bank until the probe
+    finishes, or, with zero, does nothing. Both runs use two CPUs, so they
+    differ only in the hammering.
+    """
+    out_dir = Path(out_dir)
+    config = effective_config(defense, out_dir, config_overrides)
+    programs = [defense.probe]
+    options = [f"{hammer_rows} {accesses} {probe_rows} {stride}"]
+    return Simulation(
+        _gem5_command(out_dir, 2, config, programs, options),
+        out_dir,
+        config,
+        programs,
+        _cwd(),
+    )
+
+
 def sender_only(
     defense: Defense,
     pattern: str,

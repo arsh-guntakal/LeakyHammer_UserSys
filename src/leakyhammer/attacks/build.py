@@ -41,6 +41,7 @@ def legacy_name(defense: str, role: str) -> str:
         "poc_sender": f"{defense}-poc-sender",
         "poc_receiver": f"{defense}-poc-receiver",
         "hammer": f"{defense}-hammer",
+        "probe": f"{defense}-probe",
     }[role]
     return f"{stem}.cc"
 
@@ -102,7 +103,7 @@ def targets() -> Dict[str, Target]:
                 legacy_name(defense.legacy_stem or defense.name, role),
                 flags=(
                     *BASE_FLAGS,
-                    *(THREAD_FLAGS if role == "hammer" else ()),
+                    *(THREAD_FLAGS if role in ("hammer", "probe") else ()),
                     *(f"-D{d}" for d in defense.defines),
                 ),
                 common_dir=defense.source_dir if own_library else COMMON_DIR,
