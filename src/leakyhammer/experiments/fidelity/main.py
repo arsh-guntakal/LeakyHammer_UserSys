@@ -43,6 +43,7 @@ _CONFIG_KEYS = {
     "timeline_rows",
     "timeline_threads",
     "timeline_accesses",
+    "timeline_stride",
 }
 
 PROTOCOL_TRIAL = "protocol"
@@ -92,8 +93,8 @@ class FidelityConfig:
     - protocol (str): which protocol replay to run ("abo").
     - rows, accesses, stride, threads: the hammer's rows per thread, accesses
       per thread, row stride and thread count (one CPU each).
-    - timeline_rows, timeline_threads, timeline_accesses: the same for the
-      timeline trial, which logs every activation of a few rows.
+    - timeline_rows, timeline_threads, timeline_accesses, timeline_stride: the
+      same for the timeline trial, which logs every activation of a few rows.
     """
 
     name: str
@@ -112,6 +113,7 @@ class FidelityConfig:
     timeline_rows: int
     timeline_threads: int
     timeline_accesses: int
+    timeline_stride: int
 
     @property
     def bound(self: "FidelityConfig") -> int:
@@ -147,6 +149,7 @@ def load_config(config: Union[str, Path]) -> FidelityConfig:
         int(raw["timeline_rows"]),
         int(raw["timeline_threads"]),
         int(raw["timeline_accesses"]),
+        int(raw["timeline_stride"]),
     )
 
 
@@ -415,7 +418,7 @@ def run_timeline(
         out_dir,
         config.timeline_rows,
         config.timeline_accesses,
-        config.stride,
+        config.timeline_stride,
         config.timeline_threads,
         {
             f"{config.plugin}.debug": True,
@@ -428,7 +431,7 @@ def run_timeline(
             "defense": config.defense,
             "rows": config.timeline_rows,
             "accesses": config.timeline_accesses,
-            "stride": config.stride,
+            "stride": config.timeline_stride,
             "threads": config.timeline_threads,
             config.threshold_param: config.threshold,
         },

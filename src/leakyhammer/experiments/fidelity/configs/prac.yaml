@@ -16,8 +16,10 @@ rows: [2, 16, 128]
 accesses: 900000
 stride: 1
 threads: 2
-# The timeline: one thread hammering two rows, so exactly two rows are hot.
-# 8,000 accesses is about four back-offs at a threshold of 995.
-timeline_rows: 2
+# The timeline: one thread hammering five rows two apart, so no hammered row
+# is another's victim. A recovery mitigates four rows per bank, so the fifth
+# waits for the next back-off; 5,600 accesses end shortly after it.
+timeline_rows: 5
 timeline_threads: 1
-timeline_accesses: 8000
+timeline_accesses: 5600
+timeline_stride: 2

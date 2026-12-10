@@ -283,104 +283,102 @@ def plot_timeline(
 ) -> None:
     """Draws each hammered row's counter against the alerts and the stalls.
 
-    One subplot per row; the left column is the whole run and the right one
-    zooms on the first back-off. A red line marks an alert, a dashed green line
-    a mitigation that refreshed the row (and reset its counter), and a grey
-    band the time the bank was stalled for the recovery.
+    One subplot per row, top to bottom in the order the recovery reset them.
+    A red line marks an alert, a dashed green line a mitigation that refreshed
+    the row (and reset its counter), and a grey band the time the bank was
+    stalled for the recovery.
     """
     plt.rcParams.update({"font.size": STYLE["font_size"]})
     tck_us = record["tck_ns"] / 1000
     rfm_clk = record["timings"]["nRFM1"]
     episodes = record["episodes"]
     stalls = [(e["recovery_clk"], e["delay_clk"] + rfm_clk) for e in episodes]
-    first = episodes[0]
-    zoom = (
-        first["assert_clk"] - 4 / tck_us,
-        stalls[0][1] + 4 / tck_us,
-    )
     origin = min(clk for _, _, _, clk in record["events"])
+    # Show only a little before the first alert and after the last back-off:
+    # the counters' climb to the threshold takes hundreds of microseconds and
+    # would squeeze the events into a line.
+    margin = 6 / tck_us
+    shown = (
+        episodes[0]["assert_clk"] - margin,
+        episodes[-1]["normal_clk"] + margin,
+    )
 
     def us(clk: float) -> float:
         """Returns a clock as microseconds since the first activation."""
         return (clk - origin) * tck_us
 
-    fig, axes = plt.subplots(
-        len(record["rows"]),
-        2,
-        figsize=(8.5, 4.6),
-        sharey=True,
-        gridspec_kw={"width_ratios": [2, 1.3]},
-    )
-    for r, row in enumerate(record["rows"]):
-        clocks, values = _counter_steps(record["events"], row)
-        refreshed = [
+    def first_reset(row: int) -> int:
+        """Returns the clock of the first mitigation that reset a row."""
+        return min(
             clk
-            for kind, event_row, count, clk in record["events"]
-            if kind == "RFM" and event_row == row and count > 0
-        ]
-        for c, ax in enumerate(axes[r]):
-            ax.step(
-                [us(x) for x in clocks],
-                values,
-                where="post",
-                label="Row counter",
-                **STYLE["counter"],
-            )
-            ax.axhline(
-                config.threshold, color="black", linestyle=":", linewidth=1
-            )
-            for start, end in stalls:
-                ax.axvspan(
-                    us(start),
-                    us(end),
-                    label="Bank stalled",
-                    facecolor=STYLE["stall"]["color"],
-                    edgecolor=STYLE["stall"]["color"],
-                    alpha=STYLE["stall"]["alpha"],
-                    linewidth=0.8,
-                )
-            for episode in episodes:
-                ax.axvline(
-                    us(episode["assert_clk"]),
-                    label="Alert raised",
-                    **STYLE["alert"],
-                )
-            for clk in refreshed:
-                ax.axvline(us(clk), label="Row refreshed", **STYLE["refresh"])
-            if c == 1:
-                ax.set_xlim(us(zoom[0]), us(zoom[1]))
-            ax.set_ylim(0, config.threshold * 1.12)
-        axes[r][0].set_ylabel(f"Row {row}\ncounter")
-    axes[0][0].text(
-        0.01,
-        config.threshold,
-        f"N_BO = {config.threshold}",
-        transform=axes[0][0].get_yaxis_transform(),
-        va="bottom",
-        fontsize=9,
+            for kind, r, count, clk in record["events"]
+            if kind == "RFM" and r == row and count > 0
+        )
+
+    rows = sorted(record["rows"], key=first_reset)
+    fig, axes = plt.subplots(
+        len(rows), 1, figsize=(7.2, 1.15 * len(rows) + 1.2), sharex=True
     )
-    axes[-1][0].set_xlabel("Time since the first activation (us)")
-    axes[-1][1].set_xlabel("Zoom on the first back-off (us)")
-    axes[0][0].set_title(
-        f"{config.defense.upper()}: two rows hammered, "
-        f"{len(episodes)} back-offs",
+    for ax, row in zip(axes, rows):
+        clocks, values = _counter_steps(record["events"], row)
+        ax.step(
+            [us(x) for x in clocks],
+            values,
+            where="post",
+            label="Row counter",
+            **STYLE["counter"],
+        )
+        ax.axhline(config.threshold, color="black", linestyle=":", linewidth=1)
+        for start, end in stalls:
+            ax.axvspan(
+                us(start),
+                us(end),
+                label="Bank stalled",
+                facecolor=STYLE["stall"]["color"],
+                edgecolor=STYLE["stall"]["color"],
+                alpha=STYLE["stall"]["alpha"],
+                linewidth=0.8,
+            )
+        for episode in episodes:
+            ax.axvline(
+                us(episode["assert_clk"]),
+                label="Alert raised",
+                **STYLE["alert"],
+            )
+        for kind, r, count, clk in record["events"]:
+            if kind == "RFM" and r == row and count > 0:
+                ax.axvline(us(clk), label="Row refreshed", **STYLE["refresh"])
+        ax.set_xlim(us(shown[0]), us(shown[1]))
+        ax.set_ylim(0, config.threshold * 1.25)
+        ax.text(0.01, 0.55, f"Row {row}", transform=ax.transAxes, fontsize=8)
+        ax.set_yticks([0, config.threshold])
+    axes[0].set_title(
+        f"{config.defense.upper()}: five rows hammered two apart, "
+        f"N_BO = {config.threshold}",
         fontsize=STYLE["font_size"],
     )
-    handles, labels = {}, []
-    for ax in axes.flat:
+    fig.text(
+        0.0,
+        0.55,
+        "Counter value",
+        rotation=90,
+        va="center",
+        fontsize=STYLE["font_size"],
+    )
+    axes[-1].set_xlabel("Time since the first activation (us)")
+    handles: Dict[str, Any] = {}
+    for ax in axes:
         for handle, label in zip(*ax.get_legend_handles_labels()):
             handles.setdefault(label, handle)
-    labels = list(handles)
     fig.legend(
-        [handles[x] for x in labels],
-        labels,
+        list(handles.values()),
+        list(handles),
         loc="lower center",
-        ncol=len(labels),
+        ncol=len(handles),
         frameon=False,
         fontsize=9,
-        bbox_to_anchor=(0.5, -0.02),
     )
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
     fig.savefig(out_path, bbox_inches="tight")
     plt.close(fig)
 

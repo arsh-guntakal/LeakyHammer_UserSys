@@ -20,12 +20,13 @@ Two checks, the same for every defense, with one figure each:
    specified values. The figure draws one back-off against the specified
    timeline and tabulates each property with how many back-offs held it.
 
-3. **Timeline** (`timeline.pdf`). One thread hammers two rows, with PRAC's
+3. **Timeline** (`timeline.pdf`). One thread hammers five rows two apart, with PRAC's
    `debug: true`; the plugin prints the clock of every activation and every
-   mitigation. One subplot per row draws its counter against time, with a red
+   mitigation. One subplot per row draws its counter against time (zoomed on the first two back-offs), with a red
    line at each alert, a dashed green line at each mitigation that refreshed
    the row (and reset its counter) and a grey band for the time the bank was
-   stalled by the recovery. The right column zooms on the first back-off.
+   stalled by the recovery. A recovery resets four rows per bank, so the fifth
+   row waits for the next back-off.
 
 ## Run it
 
