@@ -5,7 +5,7 @@ patterns: ["0x00", "0x55", "0xAA", "0xFF"]
 msg_bytes: 100
 noise: false
 variants:
-  - {defense: prac_w100, overrides: {PRAC.abo_threshold: 481}}
-  - {defense: prac_w100, overrides: {PRAC.abo_threshold: 995}}
-  - {defense: tprac_w100, overrides: {tb_rfm_window_ns: 2898, PRAC.abo_threshold: 481}}
-  - {defense: tprac_w100, overrides: {tb_rfm_window_ns: 6070, PRAC.abo_threshold: 995}}
+  - {defense: prac, overrides: {PRAC.abo_threshold: 481}}
+  - {defense: prac, overrides: {PRAC.abo_threshold: 995}}
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 2898, PRAC.abo_threshold: 481}}
+  - {defense: tprac, overrides: {tb_rfm_window_ns: 6070, PRAC.abo_threshold: 995}}

@@ -102,9 +102,9 @@ DEFENSES: Dict[str, Defense] = {
         Defense(
             name="prac",
             config_file="prac.yaml",
-            txn_period_ns=25000,
+            txn_period_ns=100000,
             noise_rates=_PRAC_NOISE,
-            poc_options="25000 5 aa",
+            poc_options="100000 5 aa",
             poc_message="MICRO",
         ),
         Defense(
@@ -164,9 +164,9 @@ DEFENSES: Dict[str, Defense] = {
         Defense(
             name="tprac",
             config_file="tprac.yaml",
-            txn_period_ns=25000,
+            txn_period_ns=100000,
             noise_rates=_PRAC_NOISE,
-            poc_options="25000 5 aa",
+            poc_options="100000 5 aa",
             plugin_impl="TPRAC",
             poc_message="MICRO",
             attack_dir="prac",
@@ -271,27 +271,17 @@ DEFENSES: Dict[str, Defense] = {
                 "DREAM_DRFMAB_UPPER_NS=3800",
             ),
         ),
-        # PRAC and TPRAC attacked with a window of 100 us instead of 25 us. A
-        # sender needs about 20 us (threshold 481) or 43 us (995) of hammering
-        # to reach the threshold, so the 25 us window cannot trigger an alert
-        # there and says nothing about the defense.
+        # PRAC attacked with the window it had before the back-off threshold
+        # became 995 (a RowHammer threshold of 1024). A sender needs about 43 us
+        # of hammering to reach 995, so this window cannot raise an alert at
+        # the tracked threshold; it is kept as a control and to reproduce the
+        # older measurements, which used a threshold of 128.
         Defense(
-            name="prac_w100",
+            name="prac_w25",
             config_file="prac.yaml",
-            txn_period_ns=100000,
+            txn_period_ns=25000,
             noise_rates=_PRAC_NOISE,
-            poc_options="100000 5 aa",
-            poc_message="MICRO",
-            attack_dir="prac",
-            legacy_stem="prac",
-        ),
-        Defense(
-            name="tprac_w100",
-            config_file="tprac.yaml",
-            txn_period_ns=100000,
-            noise_rates=_PRAC_NOISE,
-            poc_options="100000 5 aa",
-            plugin_impl="TPRAC",
+            poc_options="25000 5 aa",
             poc_message="MICRO",
             attack_dir="prac",
             legacy_stem="prac",

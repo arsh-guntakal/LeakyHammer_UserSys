@@ -78,7 +78,7 @@ def test_guest_dir_override_pins_an_absolute_path(
 @pytest.mark.unit
 def test_noise_transmission_adds_generator_process(tmp_path: Path) -> None:
     """Noise adds a third CPU and process running 1.5x the message duration."""
-    s = sim.transmission(get_defense("prac"), "0x00", 100, tmp_path, 475)
+    s = sim.transmission(get_defense("prac_w25"), "0x00", 100, tmp_path, 475)
     assert _flag(s.command, "--num-cpu") == "3"
     assert _flag(s.command, "--cmd").endswith(";./mr_noise")
     # 25000 ns * 100 bytes * 8 bits * 1.5, written as the original did.
@@ -195,7 +195,7 @@ def test_poc_uses_defense_specific_options(tmp_path: Path) -> None:
     ) == ("20000 5 0x00 UTECE;20000 5 0x00 UTECE")
     assert _flag(
         sim.poc(get_defense("prac"), tmp_path).command, "--options"
-    ) == ("25000 5 aa;25000 5 aa")
+    ) == ("100000 5 aa;100000 5 aa")
 
 
 @pytest.mark.unit

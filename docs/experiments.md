@@ -98,6 +98,8 @@ end-to-end test assert the first two rows):
 | RRS | `MICRO` | `?@B??` | 10 / 40 |
 | RRS before the plugin was corrected | `MICRO` | `??? ?` | 16 / 40 |
 
+**The PRAC rows below were measured at a back-off threshold of 128 and a 25 us attack window**, before the threshold became 995 (a RowHammer threshold of 1,024) with a 100 us window; they reproduce with the `prac_w25` defense and `PRAC.abo_threshold: 128`.
+
 The `default` noise-sweep config (68 runs), mean BER and capacity. *Default* is
 a fresh clone; *pinned* uses the original guest-path length (see below). The
 DREAM-C rows are from the corrected attack (see `docs/dream-c.md`), taken from

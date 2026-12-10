@@ -34,7 +34,7 @@ MemorySystem:
           abo_delay_acts: 4
           abo_recovery_refs: 4
           abo_act_ns: 180
-          abo_threshold: 128
+          abo_threshold: 995
           # tREFW: every counter resets once per refresh window.
           reset_period_ns: 32000000
       # - ControllerPlugin:
