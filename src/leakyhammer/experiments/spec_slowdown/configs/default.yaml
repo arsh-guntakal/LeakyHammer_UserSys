@@ -1,0 +1,18 @@
+# Quick data: five SPEC CPU2017 benchmarks plus xz, test inputs, each stopped
+# after the same number of committed instructions (not run to completion), under
+# no defense, no defense with DREAM-C's refresh scheme (a control), and every
+# defense. The cap is sized for the slowest benchmark to
+# simulate (lbm_r, ~19K simulated instructions per host second): 10M of it takes
+# about 9 minutes, and all runs go in parallel.
+# Stage the programs first: tools/stage-spec 505.mcf_r 519.lbm_r 541.leela_r \
+#     531.deepsjeng_r 544.nab_r 557.xz_r
+max_insts: 10000000
+defenses: [baseline, baseline_allbank, prac, rfm, dream, rrs]
+benchmarks:
+  - {name: mcf_r, args: "inp.in 0"}
+  - {name: lbm_r, args: "20 reference.dat 0 1 100_100_130_cf_a.of"}
+  - {name: leela_r, args: "test.sgf"}
+  - {name: deepsjeng_r, args: "test.txt"}
+  - {name: nab_r, args: "hkrdenq 1930344093 1000"}
+  - name: xz_r
+    args: "cpu2006docs.tar.xz 4 055ce243071129412e9dd0b3b69a21654033a9b723d874b2015c774fac1553d9713be561ca86f74e4f16f22e664fc17a79f30caa5ad2c04fbc447549c2810fae 1548636 1555348 0"

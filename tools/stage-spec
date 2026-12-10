@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Builds SPEC CPU2017 benchmarks with SPEC's own tools and stages them.
+
+SPEC is licensed and never committed: point LEAKYHAMMER_SPEC_DIR (or --spec-dir)
+at an install; the programs and inputs land in build/spec-binaries/ (gitignored).
+
+Examples:
+    tools/stage-spec 505.mcf_r 519.lbm_r
+    tools/stage-spec --spec-dir /mnt/cpu2017 541.leela_r
+"""
+
+import argparse
+from typing import Optional, Sequence
+
+from leakyhammer import spec
+
+
+def main(argv: Optional[Sequence[str]] = None) -> None:
+    """Parses the command line and stages each benchmark."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("benchmarks", nargs="+", help="e.g. 505.mcf_r")
+    parser.add_argument("--spec-dir", default=None, help="SPEC install root")
+    parser.add_argument("-j", "--jobs", type=int, default=8)
+    args = parser.parse_args(argv)
+    root = spec.spec_root(args.spec_dir)
+    for benchmark in args.benchmarks:
+        print(f"staged {spec.stage(root, benchmark, args.jobs)}")
+
+
+if __name__ == "__main__":
+    main()

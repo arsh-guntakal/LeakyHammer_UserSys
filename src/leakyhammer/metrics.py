@@ -569,3 +569,25 @@ def tb_rfm_rounds(path: Union[str, Path]) -> RfmRounds:
             else:
                 stray += 1
     return RfmRounds(tuple(clocks), tuple(frozenset(b) for b in banks), stray)
+
+
+def parse_sim_stats(path: Union[str, Path]) -> Dict[str, float]:
+    """Reads the numeric statistics of a gem5 "stats.txt" into a dictionary.
+
+    Only the first dump is read. Raises "ValueError" for an empty file, which
+    is what a simulation killed before it exited leaves behind.
+    """
+    stats: Dict[str, float] = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if line.startswith("---------- End"):
+            break
+        fields = line.split()
+        if len(fields) < 2 or line.startswith("-"):
+            continue
+        try:
+            stats[fields[0]] = float(fields[1])
+        except ValueError:
+            continue
+    if not stats:
+        raise ValueError(f"{path}: no statistics (was the simulation killed?)")
+    return stats
