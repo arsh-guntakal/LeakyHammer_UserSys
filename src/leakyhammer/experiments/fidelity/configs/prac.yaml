@@ -5,7 +5,7 @@
 defense: prac
 plugin: PRAC
 threshold_param: abo_threshold
-threshold: 128
+threshold: 995
 # No row ever reaches this: the counters run but nothing is mitigated.
 off_threshold: 1000000
 # ABO_ACT: the spec lets a row gain up to three activations after the alert.
@@ -16,3 +16,8 @@ rows: [2, 16, 128]
 accesses: 900000
 stride: 1
 threads: 2
+# The timeline: one thread hammering two rows, so exactly two rows are hot.
+# 8,000 accesses is about four back-offs at a threshold of 995.
+timeline_rows: 2
+timeline_threads: 1
+timeline_accesses: 8000

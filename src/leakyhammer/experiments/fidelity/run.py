@@ -18,6 +18,7 @@ from leakyhammer.experiments.fidelity.main import (
     load_config,
     run_hammer,
     run_protocol,
+    run_timeline,
 )
 
 
@@ -31,6 +32,7 @@ def jobs(
         for variant in VARIANTS
     ]
     calls.append(lambda: run_protocol(config, batch, force))
+    calls.append(lambda: run_timeline(config, batch, force))
     return calls
 
 

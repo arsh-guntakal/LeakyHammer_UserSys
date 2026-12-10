@@ -40,10 +40,16 @@ _CONFIG_KEYS = {
     "accesses",
     "stride",
     "threads",
+    "timeline_rows",
+    "timeline_threads",
+    "timeline_accesses",
 }
 
 PROTOCOL_TRIAL = "protocol"
 """Name of the protocol trial's directory."""
+
+TIMELINE_TRIAL = "timeline"
+"""Name of the timeline trial's directory."""
 
 VARIANTS = ("off", "on")
 """Hammer variants: the defense never triggers, and the defense as tracked."""
@@ -86,6 +92,8 @@ class FidelityConfig:
     - protocol (str): which protocol replay to run ("abo").
     - rows, accesses, stride, threads: the hammer's rows per thread, accesses
       per thread, row stride and thread count (one CPU each).
+    - timeline_rows, timeline_threads, timeline_accesses: the same for the
+      timeline trial, which logs every activation of a few rows.
     """
 
     name: str
@@ -101,6 +109,9 @@ class FidelityConfig:
     accesses: int
     stride: int
     threads: int
+    timeline_rows: int
+    timeline_threads: int
+    timeline_accesses: int
 
     @property
     def bound(self: "FidelityConfig") -> int:
@@ -133,6 +144,9 @@ def load_config(config: Union[str, Path]) -> FidelityConfig:
         int(raw["accesses"]),
         int(raw["stride"]),
         int(raw["threads"]),
+        int(raw["timeline_rows"]),
+        int(raw["timeline_threads"]),
+        int(raw["timeline_accesses"]),
     )
 
 
@@ -144,7 +158,7 @@ def hammer_trial_name(variant: str, rows: int) -> str:
 def trial_names(config: FidelityConfig) -> List[str]:
     """Returns every trial of a config, hammer trials first."""
     names = [hammer_trial_name(v, r) for r in config.rows for v in VARIANTS]
-    return [*names, PROTOCOL_TRIAL]
+    return [*names, PROTOCOL_TRIAL, TIMELINE_TRIAL]
 
 
 def _record(
@@ -376,6 +390,92 @@ def run_protocol(
     return record
 
 
+def run_timeline(
+    config: FidelityConfig, batch: Path, force: bool = False
+) -> Dict[str, Any]:
+    """Runs a short hammer with debug output and stores a row's timeline.
+
+    The record keeps every activation and mitigation of the hammered rows
+    ("events", as [kind, row, count, clk]) and every back-off ("episodes", in
+    clocks), so a figure can draw each row's counter against the alerts and
+    stalls. Hammering from one thread keeps the hammered rows to exactly
+    "timeline_rows" of them.
+    """
+    out_dir = batch / TIMELINE_TRIAL
+    existing = results.load_record(out_dir)
+    if not force and existing is not None and existing["status"] == "ok":
+        return existing
+
+    harness = dataclasses.replace(
+        defenses.get_defense("audit"),
+        config_file=defenses.get_defense(config.defense).config_file,
+    )
+    simulation = sim.hammer(
+        harness,
+        out_dir,
+        config.timeline_rows,
+        config.timeline_accesses,
+        config.stride,
+        config.timeline_threads,
+        {
+            f"{config.plugin}.debug": True,
+            f"{config.plugin}.{config.threshold_param}": config.threshold,
+        },
+    )
+    record = _record(
+        TIMELINE_TRIAL,
+        {
+            "defense": config.defense,
+            "rows": config.timeline_rows,
+            "accesses": config.timeline_accesses,
+            "stride": config.stride,
+            "threads": config.timeline_threads,
+            config.threshold_param: config.threshold,
+        },
+        simulation,
+    )
+    record.update(bank=None, rows=[], events=[], episodes=[], tck_ns=TCK_NS)
+    try:
+        log = simulation.run()
+        record.update(_timeline(log, config))
+        record["status"] = "ok"
+    except (RuntimeError, ValueError) as exc:
+        record["error"] = f"{type(exc).__name__}: {exc}"
+    results.save_record(out_dir, record)
+    return record
+
+
+def _timeline(log: Path, config: FidelityConfig) -> Dict[str, Any]:
+    """Returns the hammered rows' events and the back-offs of a debug log."""
+    events = metrics.parse_row_events(log)
+    activations = [e for e in events if e.kind == "ACT"]
+    if not activations:
+        raise ValueError("the run logged no activation with a timestamp")
+    # The hammer's rows are the ones with the most activations.
+    busiest: Dict[Any, int] = {}
+    for e in activations:
+        busiest[(e.bank, e.row)] = busiest.get((e.bank, e.row), 0) + 1
+    ranked = sorted(busiest, key=lambda k: -busiest[k])[: config.timeline_rows]
+    bank = ranked[0][0]
+    rows = sorted(row for b, row in ranked if b == bank)
+    trace = metrics.parse_abo_trace(log)
+    if not trace.episodes:
+        raise ValueError("the run raised no complete back-off")
+    mine = [e for e in events if e.bank == bank and e.row in rows]
+    # The hammer starts when its rows first count one; an activation of a row
+    # before that is the program's own start-up touching its memory.
+    start = min(e.clk for e in mine if e.kind == "ACT" and e.count == 1)
+    return {
+        "bank": bank,
+        "rows": rows,
+        "events": [
+            [e.kind, e.row, e.count, e.clk] for e in mine if e.clk >= start
+        ],
+        "episodes": [dataclasses.asdict(e) for e in trace.episodes],
+        "timings": metrics.parse_dram_timings(log),
+    }
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Runs one trial from the command line."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -393,6 +493,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     batch = results.batch_dir(EXPERIMENT, args.batch or config.name)
     if args.trial == PROTOCOL_TRIAL:
         record = run_protocol(config, batch, args.force)
+    elif args.trial == TIMELINE_TRIAL:
+        record = run_timeline(config, batch, args.force)
     else:
         _, variant, rows = args.trial.split("_")
         record = run_hammer(

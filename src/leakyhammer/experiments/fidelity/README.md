@@ -20,6 +20,13 @@ Two checks, the same for every defense, with one figure each:
    specified values. The figure draws one back-off against the specified
    timeline and tabulates each property with how many back-offs held it.
 
+3. **Timeline** (`timeline.pdf`). One thread hammers two rows, with PRAC's
+   `debug: true`; the plugin prints the clock of every activation and every
+   mitigation. One subplot per row draws its counter against time, with a red
+   line at each alert, a dashed green line at each mitigation that refreshed
+   the row (and reset its counter) and a grey band for the time the bank was
+   stalled by the recovery. The right column zooms on the first back-off.
+
 ## Run it
 
 ```bash
@@ -29,6 +36,7 @@ python -m leakyhammer.experiments.fidelity.plot --config prac
 # Or one trial (a hammer, or the protocol replay):
 python -m leakyhammer.experiments.fidelity.main --config prac --trial hammer_on_rows16
 python -m leakyhammer.experiments.fidelity.main --config prac --trial protocol
+python -m leakyhammer.experiments.fidelity.main --config prac --trial timeline
 ```
 
 `run` and `plot` require `--config`. The protocol trial takes about 40 s. A
@@ -43,7 +51,7 @@ config with the threshold override) and `result.json`. A hammer's record has
 the `peak`; the protocol record has every back-off (in clocks) and the checks.
 `plot` refuses a batch with a missing or failed trial, and writes to
 `results/fidelity/<batch>/analysis/`: `hammer.pdf`, `hammer.csv`,
-`protocol.pdf`, `protocol.csv`.
+`protocol.pdf`, `protocol.csv`, `timeline.pdf`.
 
 ## What it does not show
 

@@ -512,6 +512,43 @@ def _read_abo_episode(
     return None, i
 
 
+_PRAC_ROW_EVENT = re.compile(
+    r"\[PRAC\] \[(\d+)\] \[(ACT|RFM)\] Row: (\d+) Act: (\d+) Clk: (\d+)"
+)
+
+
+@dataclass
+class RowEvent:
+    """One activation or mitigation of a row, as PRAC's debug output logs it.
+
+    - kind (str): "ACT" for an activation, "RFM" for a mitigation.
+    - bank (int): the flat bank number.
+    - row (int): the row.
+    - count (int): the row's counter after an activation; for a mitigation,
+      the value it had when it was reset to zero.
+    - clk (int): the memory-controller clock of the command.
+    """
+
+    kind: str
+    bank: int
+    row: int
+    count: int
+    clk: int
+
+
+def parse_row_events(path: Union[str, Path]) -> List[RowEvent]:
+    """Returns every timestamped activation and mitigation PRAC logged.
+
+    Needs the PRAC plugin's "debug: true". Lines that guest output cut in
+    half are lost, never read wrongly.
+    """
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    return [
+        RowEvent(kind, int(bank), int(row), int(count), int(clk))
+        for bank, kind, row, count, clk in _PRAC_ROW_EVENT.findall(text)
+    ]
+
+
 def parse_counter(path: Union[str, Path], name: str) -> int:
     """Returns a plugin counter printed at the end of a run.
 

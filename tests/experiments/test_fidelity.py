@@ -30,6 +30,19 @@ def _fake_run(log_text: str) -> Callable[..., Path]:
 _TRACKED = fidelity.load_config("prac")
 
 
+def _row_lines(acts: int = 6) -> str:
+    """Returns timestamped lines of two rows activated in turn, then reset."""
+    lines = [
+        f"[PRAC] [3] [ACT] Row: {1000 + i % 2} Act: {i // 2 + 1} Clk: {100 + i}"
+        for i in range(acts)
+    ]
+    lines += [
+        "[PRAC] [3] [RFM] Row: 1000 Act: 3 Clk: 200",
+        "[PRAC] [3] [RFM] Row: 1001 Act: 3 Clk: 760",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def _small_config(rows: Any = (2, 16)) -> fidelity.FidelityConfig:
     """Returns the PRAC config with a short hammer."""
     return dataclasses.replace(_TRACKED, rows=tuple(rows), accesses=1000)
@@ -185,7 +198,7 @@ def finished_batch(
     prac_abo_log: Callable[..., str],
 ) -> Path:
     """Runs every trial of a small config against a fake simulator."""
-    log = TIMINGS + prac_abo_log(window_acts=1, mitigations=256)
+    log = TIMINGS + _row_lines() + prac_abo_log(window_acts=1, mitigations=256)
     monkeypatch.setattr(
         sim.Simulation, "run", _fake_run(log + "  prac_peak_count: 129\n")
     )
@@ -199,13 +212,68 @@ def finished_batch(
 
 
 @pytest.mark.unit
+def test_row_events_are_read_with_their_clocks(tmp_path: Path) -> None:
+    """Activations and mitigations come back in order with bank, row, clock."""
+    log = tmp_path / "sim.log"
+    log.write_text(
+        "noise\n" + _row_lines(2) + "[PRAC] [3] [ACT] Row: 5 Act: 1\n"
+    )
+    events = metrics.parse_row_events(log)
+    assert [(e.kind, e.row, e.count, e.clk) for e in events] == [
+        ("ACT", 1000, 1, 100),
+        ("ACT", 1001, 1, 101),
+        ("RFM", 1000, 3, 200),
+        ("RFM", 1001, 3, 760),
+    ]
+    assert {e.bank for e in events} == {3}
+
+
+@pytest.mark.unit
+def test_a_timeline_trial_keeps_the_hammered_rows_and_the_back_offs(
+    results_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    prac_abo_log: Callable[..., str],
+) -> None:
+    """Only the two busiest rows of their bank are stored, with the alert."""
+    other = "[PRAC] [9] [ACT] Row: 7 Act: 1 Clk: 50\n"
+    log = (
+        TIMINGS
+        + other
+        + _row_lines()
+        + prac_abo_log(window_acts=1, mitigations=256)
+    )
+    monkeypatch.setattr(sim.Simulation, "run", _fake_run(log))
+    batch = results.batch_dir("fidelity", "t")
+    record = fidelity.run_timeline(_small_config(), batch)
+    assert record["status"] == "ok", record["error"]
+    assert (record["bank"], record["rows"]) == (3, [1000, 1001])
+    assert {e[1] for e in record["events"]} == {1000, 1001}
+    assert len(record["episodes"]) == 1
+
+
+@pytest.mark.unit
+def test_a_timeline_without_timestamps_is_a_failed_trial(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A log from a plugin that does not print clocks is not drawn blind."""
+    monkeypatch.setattr(
+        sim.Simulation,
+        "run",
+        _fake_run(TIMINGS + "[PRAC] [3] [ACT] Row: 1000 Act: 1\n"),
+    )
+    batch = results.batch_dir("fidelity", "t")
+    record = fidelity.run_timeline(_small_config(), batch)
+    assert record["status"] == "failed" and "timestamp" in record["error"]
+
+
+@pytest.mark.unit
 def test_both_figures_and_their_tables_are_drawn(
     finished_batch: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A finished batch becomes two figures and two CSVs."""
     assert fidelityplot.main(["--config", "prac", "--batch", "t"]) == 0
     analysis = finished_batch / "analysis"
-    for name in ("hammer.pdf", "protocol.pdf"):
+    for name in ("hammer.pdf", "protocol.pdf", "timeline.pdf"):
         assert (analysis / name).stat().st_size > 1000
     assert "rows" in (analysis / "hammer.csv").read_text()
     assert "Held" not in (analysis / "protocol.csv").read_text()
@@ -242,6 +310,7 @@ def test_trial_names_cover_each_variant_of_each_row_count() -> None:
         "hammer_off_rows16",
         "hammer_on_rows16",
         "protocol",
+        "timeline",
     ]
 
 

@@ -12,7 +12,7 @@ Example:
 import argparse
 import sys
 from pathlib import Path
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import matplotlib
 
@@ -29,10 +29,14 @@ from leakyhammer.experiments.fidelity.main import (
     EXPERIMENT,
     PROTOCOL_TRIAL,
     RECOVERY_RFMS,
+    TIMELINE_TRIAL,
     VARIANTS,
     FidelityConfig,
     hammer_trial_name,
     load_config,
+)
+from leakyhammer.experiments.fidelity.main import (
+    trial_names as fidelity_trial_names,
 )
 
 STYLE = {
@@ -40,6 +44,10 @@ STYLE = {
     "on": {"color": "#2a6fb0", "label": "Defense on"},
     "bound": {"color": "black", "linestyle": "--", "linewidth": 1.5},
     "spec": {"color": "#d9822b"},
+    "counter": {"color": "#2a6fb0", "linewidth": 1.2},
+    "alert": {"color": "#c0392b", "linewidth": 1.4},
+    "refresh": {"color": "#2e8b57", "linewidth": 1.4, "linestyle": "--"},
+    "stall": {"color": "#808080", "alpha": 0.5},
     "measured": {"color": "#2a6fb0"},
     "pass": "#2e8b57",
     "fail": "#c0392b",
@@ -57,9 +65,7 @@ def load_records(
     "RuntimeError" for one that failed: nothing is averaged over a failure.
     """
     records = {}
-    names = [hammer_trial_name(v, r) for r in config.rows for v in VARIANTS] + [
-        PROTOCOL_TRIAL
-    ]
+    names = fidelity_trial_names(config)
     for name in names:
         record = results.load_record(batch / name)
         if record is None:
@@ -254,6 +260,131 @@ def plot_protocol(
     plt.close(fig)
 
 
+def _counter_steps(
+    events: Sequence[Sequence[int]], row: int
+) -> Tuple[List[int], List[int]]:
+    """Returns the clocks and values of one row's counter, step by step.
+
+    An activation sets the counter to its logged value; a mitigation resets it
+    to zero.
+    """
+    clocks: List[int] = []
+    values: List[int] = []
+    for kind, event_row, count, clk in events:
+        if event_row != row:
+            continue
+        clocks.append(clk)
+        values.append(0 if kind == "RFM" else count)
+    return clocks, values
+
+
+def plot_timeline(
+    config: FidelityConfig, record: Dict[str, Any], out_path: Path
+) -> None:
+    """Draws each hammered row's counter against the alerts and the stalls.
+
+    One subplot per row; the left column is the whole run and the right one
+    zooms on the first back-off. A red line marks an alert, a dashed green line
+    a mitigation that refreshed the row (and reset its counter), and a grey
+    band the time the bank was stalled for the recovery.
+    """
+    plt.rcParams.update({"font.size": STYLE["font_size"]})
+    tck_us = record["tck_ns"] / 1000
+    rfm_clk = record["timings"]["nRFM1"]
+    episodes = record["episodes"]
+    stalls = [(e["recovery_clk"], e["delay_clk"] + rfm_clk) for e in episodes]
+    first = episodes[0]
+    zoom = (
+        first["assert_clk"] - 4 / tck_us,
+        stalls[0][1] + 4 / tck_us,
+    )
+    origin = min(clk for _, _, _, clk in record["events"])
+
+    def us(clk: float) -> float:
+        """Returns a clock as microseconds since the first activation."""
+        return (clk - origin) * tck_us
+
+    fig, axes = plt.subplots(
+        len(record["rows"]),
+        2,
+        figsize=(8.5, 4.6),
+        sharey=True,
+        gridspec_kw={"width_ratios": [2, 1.3]},
+    )
+    for r, row in enumerate(record["rows"]):
+        clocks, values = _counter_steps(record["events"], row)
+        refreshed = [
+            clk
+            for kind, event_row, count, clk in record["events"]
+            if kind == "RFM" and event_row == row and count > 0
+        ]
+        for c, ax in enumerate(axes[r]):
+            ax.step(
+                [us(x) for x in clocks],
+                values,
+                where="post",
+                label="Row counter",
+                **STYLE["counter"],
+            )
+            ax.axhline(
+                config.threshold, color="black", linestyle=":", linewidth=1
+            )
+            for start, end in stalls:
+                ax.axvspan(
+                    us(start),
+                    us(end),
+                    label="Bank stalled",
+                    facecolor=STYLE["stall"]["color"],
+                    edgecolor=STYLE["stall"]["color"],
+                    alpha=STYLE["stall"]["alpha"],
+                    linewidth=0.8,
+                )
+            for episode in episodes:
+                ax.axvline(
+                    us(episode["assert_clk"]),
+                    label="Alert raised",
+                    **STYLE["alert"],
+                )
+            for clk in refreshed:
+                ax.axvline(us(clk), label="Row refreshed", **STYLE["refresh"])
+            if c == 1:
+                ax.set_xlim(us(zoom[0]), us(zoom[1]))
+            ax.set_ylim(0, config.threshold * 1.12)
+        axes[r][0].set_ylabel(f"Row {row}\ncounter")
+    axes[0][0].text(
+        0.01,
+        config.threshold,
+        f"N_BO = {config.threshold}",
+        transform=axes[0][0].get_yaxis_transform(),
+        va="bottom",
+        fontsize=9,
+    )
+    axes[-1][0].set_xlabel("Time since the first activation (us)")
+    axes[-1][1].set_xlabel("Zoom on the first back-off (us)")
+    axes[0][0].set_title(
+        f"{config.defense.upper()}: two rows hammered, "
+        f"{len(episodes)} back-offs",
+        fontsize=STYLE["font_size"],
+    )
+    handles, labels = {}, []
+    for ax in axes.flat:
+        for handle, label in zip(*ax.get_legend_handles_labels()):
+            handles.setdefault(label, handle)
+    labels = list(handles)
+    fig.legend(
+        [handles[x] for x in labels],
+        labels,
+        loc="lower center",
+        ncol=len(labels),
+        frameon=False,
+        fontsize=9,
+        bbox_to_anchor=(0.5, -0.02),
+    )
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    fig.savefig(out_path, bbox_inches="tight")
+    plt.close(fig)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Command-line entry point; returns the process exit status."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -277,6 +408,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     protocol = records[PROTOCOL_TRIAL]
     pd.DataFrame(protocol["checks"]).to_csv(out / "protocol.csv", index=False)
     plot_protocol(config, protocol, out / "protocol.pdf")
+    plot_timeline(config, records[TIMELINE_TRIAL], out / "timeline.pdf")
 
     print(table.to_string(index=False))
     print(f"bound: {config.bound}")

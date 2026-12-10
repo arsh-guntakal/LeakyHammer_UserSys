@@ -75,6 +75,7 @@ public:
         for (int i = 0; i < m_cfg.m_num_banks; i++) {
             m_bank_counters.emplace_back(i, m_cfg, m_is_abo_needed, m_abo_thresh, m_random_reset, m_debug);
             m_bank_counters.back().bind_peaks(&s_peak_count, &s_peak_at_mitigation);
+            m_bank_counters.back().bind_clock(&m_clk);
         }
 
         register_stat(s_num_recovery).name("prac_num_recovery");
@@ -251,6 +252,10 @@ private:
             m_peak_at_mitigation = peak_at_mitigation;
         }
 
+        void bind_clock(const Clk_t* clk) {
+            m_clk = clk;
+        }
+
         void reset() {
             m_counters.clear();
             m_critical_rows.clear();
@@ -280,6 +285,7 @@ private:
         bool m_random_reset = false;
         bool m_debug = false;
         int m_bank_id = -1;
+        const Clk_t* m_clk = nullptr;
         uint64_t* m_peak = nullptr;
         uint64_t* m_peak_at_mitigation = nullptr;
 
@@ -295,8 +301,8 @@ private:
             m_counters[row_addr]++;
             if (m_peak && m_counters[row_addr] > *m_peak) *m_peak = m_counters[row_addr];
             if (m_debug) {
-                std::printf("[PRAC] [%d] [ACT] Row: %d Act: %u\n",
-                    m_bank_id, row_addr, m_counters[row_addr]);
+                std::printf("[PRAC] [%d] [ACT] Row: %d Act: %u Clk: %lu\n",
+                    m_bank_id, row_addr, m_counters[row_addr], m_clk ? (unsigned long) *m_clk : 0UL);
             }
             if (m_counters[row_addr] >= m_alert_thresh) {
                 m_critical_rows[row_addr] = m_counters[row_addr];
@@ -316,8 +322,8 @@ private:
                 return;
             }
             if (m_debug) {
-                std::printf("[PRAC] [%d] [RFM] Row: %d Act: %u\n",
-                    m_bank_id, act_max->first, m_counters[act_max->first]);
+                std::printf("[PRAC] [%d] [RFM] Row: %d Act: %u Clk: %lu\n",
+                    m_bank_id, act_max->first, m_counters[act_max->first], m_clk ? (unsigned long) *m_clk : 0UL);
             }
             if (m_peak_at_mitigation && act_max->second > *m_peak_at_mitigation) {
                 *m_peak_at_mitigation = act_max->second;
