@@ -119,6 +119,25 @@ def test_overrides_reject_unknown_parameters(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
+def test_debug_can_be_turned_on_though_the_config_omits_it(
+    tmp_path: Path,
+) -> None:
+    """PRAC's tracked config has no "debug", yet a run may switch it on."""
+    path = sim.effective_config(
+        get_defense("audit"), tmp_path, {"PRAC.debug": True}
+    )
+    config = yaml.safe_load(path.read_text())
+    plugin = config["MemorySystem"]["BHDRAMController"]["plugins"][0]
+    assert plugin["ControllerPlugin"]["debug"] is True
+    assert (
+        "debug"
+        not in yaml.safe_load(get_defense("audit").config_path.read_text())[
+            "MemorySystem"
+        ]["BHDRAMController"]["plugins"][0]["ControllerPlugin"]
+    )
+
+
+@pytest.mark.unit
 def test_overrides_reject_defense_without_plugin(tmp_path: Path) -> None:
     """Defenses with no tunable plugin refuse overrides."""
     with pytest.raises(ValueError, match="no tunable plugin"):

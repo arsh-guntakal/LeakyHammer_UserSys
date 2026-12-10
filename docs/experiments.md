@@ -19,6 +19,7 @@ An experiment is a package under `src/leakyhammer/experiments/<name>/`:
 | `latency_profile` | Single-process access latency under PRAC, showing the back-off spikes. | `python -m leakyhammer.experiments.latency_profile.run --config default` |
 | `latency_histogram` | Whether a sender's activity is visible to a probing process (with an RFM positive control). | `python -m leakyhammer.experiments.latency_histogram.run --config default` |
 | `mitigation_trace` | Whether DREAM-C mitigates correctly: counts of its own DRFMab log line, sender alone, no receiver. | `python -m leakyhammer.experiments.mitigation_trace.run --config default` |
+| `fidelity` | Whether a defense is implemented as specified: a worst-case hammer's peak per-row count with the defense off and on against its bound, and a replay of its protocol. | `python -m leakyhammer.experiments.fidelity.run --config prac -j 7` |
 
 Each experiment's own `README.md` says how to run it and what data it provides.
 

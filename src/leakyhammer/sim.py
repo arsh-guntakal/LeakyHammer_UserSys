@@ -181,7 +181,9 @@ def effective_config(
 
     A key names a parameter of the defense's own plugin ("threshold"), or, as
     "<Plugin>.<parameter>", of another plugin in the same config
-    ("PRAC.abo_threshold" for TPRAC, whose threshold belongs to PRAC).
+    ("PRAC.abo_threshold" for TPRAC, whose threshold belongs to PRAC). "debug"
+    is always accepted, though the tracked configs omit it: every plugin reads
+    it, and it must not be a tracked setting.
     """
     if not overrides:
         return defense.config_path
@@ -209,7 +211,7 @@ def effective_config(
                 f"Expected one {impl} plugin in {defense.config_path}, "
                 f"found {len(matches)}"
             )
-        unknown = sorted(set(values) - set(matches[0]))
+        unknown = sorted(set(values) - set(matches[0]) - {"debug"})
         if unknown:
             raise ValueError(
                 f"{impl} has no parameter(s) {unknown}; "

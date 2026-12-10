@@ -1,0 +1,398 @@
+"""One fidelity trial: a worst-case hammer, or a replay of a defense's protocol.
+
+Two kinds of trial answer two questions about a defense. A hammer trial runs
+the audit harness (two cores activating N rows of one bank round-robin) and
+reads the plugin's own statistic for the most activations any row received
+since its last mitigation, with the defense on and with its trigger set so
+high that nothing is mitigated. A protocol trial runs the proof of concept
+with the plugin's debug output on and replays it against the specified
+protocol. Also defines the config "run.py" and "plot.py" share. Example:
+
+    python -m leakyhammer.experiments.fidelity.main --config prac
+"""
+
+import argparse
+import dataclasses
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+
+from leakyhammer import defenses, metrics, results, sim
+from leakyhammer.config import load_yaml_config
+
+EXPERIMENT = "fidelity"
+"""Directory name under the results root."""
+
+CONFIG_DIR = Path(__file__).parent / "configs"
+"""Where named configs live."""
+
+_CONFIG_KEYS = {
+    "defense",
+    "plugin",
+    "threshold_param",
+    "threshold",
+    "off_threshold",
+    "bound_slack",
+    "peak_counter",
+    "protocol",
+    "rows",
+    "accesses",
+    "stride",
+}
+
+PROTOCOL_TRIAL = "protocol"
+"""Name of the protocol trial's directory."""
+
+VARIANTS = ("off", "on")
+"""Hammer variants: the defense never triggers, and the defense as tracked."""
+
+TCK_NS = 0.625
+"""DDR5-3200AN's clock period, in ns."""
+
+ABO_ACT_NS = 180
+"""How long the controller may keep working after the alert (tABO_ACT)."""
+
+ABO_ACT_MAX = 3
+"""Activations the specification allows in that time (ABO_ACT)."""
+
+RECOVERY_RFMS = 4
+"""RFMab commands per rank in the recovery (PRAC-4, the spec's default)."""
+
+BANKS = 64
+"""Banks the recovery mitigates: 2 ranks of 32."""
+
+LOST_LINE_SLACK = 0.99
+"""Fraction of a recovery's mitigation lines that must survive guest output
+cutting some of them; the simulator and the guest share one stream."""
+
+
+@dataclass(frozen=True)
+class FidelityConfig:
+    """What to check about one defense.
+
+    - name (str): batch name (the config file's stem).
+    - defense (str): the defense under check.
+    - plugin (str): its controller plugin's "impl", whose parameters are
+      overridden.
+    - threshold_param (str): the plugin parameter that triggers a mitigation.
+    - threshold (int): its tracked value.
+    - off_threshold (int): a value nothing reaches, which turns the defense off.
+    - bound_slack (int): activations beyond the threshold the specification
+      allows a row before it is mitigated.
+    - peak_counter (str): the plugin statistic holding the most activations a
+      row received since its last mitigation.
+    - protocol (str): which protocol replay to run ("abo").
+    - rows, accesses, stride: the hammer's rows, accesses per core and row
+      stride.
+    """
+
+    name: str
+    defense: str
+    plugin: str
+    threshold_param: str
+    threshold: int
+    off_threshold: int
+    bound_slack: int
+    peak_counter: str
+    protocol: str
+    rows: Tuple[int, ...]
+    accesses: int
+    stride: int
+
+    @property
+    def bound(self: "FidelityConfig") -> int:
+        """Returns the most activations a row may get unmitigated."""
+        return self.threshold + self.bound_slack
+
+
+def load_config(config: Union[str, Path]) -> FidelityConfig:
+    """Loads a fidelity config by name or by file path."""
+    name, raw = load_yaml_config(config, CONFIG_DIR, _CONFIG_KEYS)
+    missing = sorted(_CONFIG_KEYS - set(raw))
+    if missing:
+        raise ValueError(f"{name}: missing key(s) {missing}")
+    if raw["protocol"] != "abo":
+        raise ValueError(f"{name}: unknown protocol '{raw['protocol']}'")
+    if not raw["rows"]:
+        raise ValueError(f"{name}: 'rows' must list at least one entry")
+    defenses.get_defense(raw["defense"])
+    return FidelityConfig(
+        name,
+        str(raw["defense"]),
+        str(raw["plugin"]),
+        str(raw["threshold_param"]),
+        int(raw["threshold"]),
+        int(raw["off_threshold"]),
+        int(raw["bound_slack"]),
+        str(raw["peak_counter"]),
+        str(raw["protocol"]),
+        tuple(int(r) for r in raw["rows"]),
+        int(raw["accesses"]),
+        int(raw["stride"]),
+    )
+
+
+def hammer_trial_name(variant: str, rows: int) -> str:
+    """Returns a hammer trial's directory name."""
+    return f"hammer_{variant}_rows{rows}"
+
+
+def trial_names(config: FidelityConfig) -> List[str]:
+    """Returns every trial of a config, hammer trials first."""
+    names = [hammer_trial_name(v, r) for r in config.rows for v in VARIANTS]
+    return [*names, PROTOCOL_TRIAL]
+
+
+def _record(
+    name: str,
+    params: Dict[str, Any],
+    simulation: sim.Simulation,
+) -> Dict[str, Any]:
+    """Returns a failed record with everything a result depends on."""
+    return {
+        "schema": results.SCHEMA_VERSION,
+        "experiment": EXPERIMENT,
+        "trial": name,
+        "status": "failed",
+        "error": None,
+        "params": params,
+        "provenance": results.provenance(
+            simulation.config_path,
+            simulation.programs,
+            simulation.guest_command,
+        ),
+    }
+
+
+def run_hammer(
+    config: FidelityConfig,
+    variant: str,
+    rows: int,
+    batch: Path,
+    force: bool = False,
+) -> Dict[str, Any]:
+    """Runs one worst-case hammer and stores its record; returns the record.
+
+    The record's "peak" is the plugin's statistic: the most activations any
+    row received since its last mitigation. A crashed simulation is recorded
+    as failed rather than raised.
+    """
+    if variant not in VARIANTS:
+        raise ValueError(f"Unknown variant '{variant}'; choose from {VARIANTS}")
+    name = hammer_trial_name(variant, rows)
+    out_dir = batch / name
+    existing = results.load_record(out_dir)
+    if not force and existing is not None and existing["status"] == "ok":
+        return existing
+
+    threshold = config.threshold if variant == "on" else config.off_threshold
+    # The harness borrows the defense's Ramulator config to run under.
+    harness = dataclasses.replace(
+        defenses.get_defense("audit"),
+        config_file=defenses.get_defense(config.defense).config_file,
+        poc_options=f"{rows} {config.accesses} {config.stride}",
+    )
+    key = f"{config.plugin}.{config.threshold_param}"
+    simulation = sim.poc(harness, out_dir, {key: threshold})
+    record = _record(
+        name,
+        {
+            "defense": config.defense,
+            "variant": variant,
+            "rows": rows,
+            "accesses": config.accesses,
+            "stride": config.stride,
+            config.threshold_param: threshold,
+        },
+        simulation,
+    )
+    record["peak"] = None
+    try:
+        log = simulation.run()
+        record.update(
+            status="ok", peak=metrics.parse_counter(log, config.peak_counter)
+        )
+    except (RuntimeError, ValueError) as exc:
+        record["error"] = f"{type(exc).__name__}: {exc}"
+    results.save_record(out_dir, record)
+    return record
+
+
+def _spread(values: Sequence[float]) -> str:
+    """Returns "a" for one value and "a to b" for a range."""
+    low, high = min(values), max(values)
+    return f"{low:g}" if low == high else f"{low:g} to {high:g}"
+
+
+def check_back_offs(
+    trace: metrics.AboTrace, timings: Dict[str, int], threshold: int
+) -> List[Dict[str, Any]]:
+    """Checks each back-off of a PRAC trace against the specified protocol.
+
+    Returns one entry per property: its name, what the specification says,
+    what was measured, and how many of the back-offs satisfied it.
+    """
+    episodes = trace.episodes
+    rfm = timings["nRFM1"]
+    window = [(e.recovery_clk - e.assert_clk) * TCK_NS for e in episodes]
+    recovery = [e.delay_clk - e.recovery_clk + rfm for e in episodes]
+    mitigations = RECOVERY_RFMS * BANKS
+    checks = [
+        (
+            "First alert at the threshold",
+            f"count {threshold}",
+            f"count {episodes[0].trigger_count}" if episodes else "no alert",
+            [e.trigger_count == threshold for e in episodes[:1]],
+        ),
+        (
+            "Later alerts at the threshold or more",
+            f">= {threshold}",
+            _spread([e.trigger_count for e in episodes]) if episodes else "-",
+            [e.trigger_count >= threshold for e in episodes],
+        ),
+        (
+            "Alert to recovery",
+            f"{ABO_ACT_NS} ns",
+            f"{_spread(window)} ns" if episodes else "-",
+            [w == ABO_ACT_NS for w in window],
+        ),
+        (
+            "Activations in that window",
+            f"<= {ABO_ACT_MAX}",
+            _spread([e.window_acts for e in episodes]) if episodes else "-",
+            [e.window_acts <= ABO_ACT_MAX for e in episodes],
+        ),
+        (
+            "Recovery length",
+            f">= {RECOVERY_RFMS} x tRFMab",
+            (
+                f"{_spread([c * TCK_NS for c in recovery])} ns"
+                if episodes
+                else "-"
+            ),
+            [c >= RECOVERY_RFMS * rfm for c in recovery],
+        ),
+        (
+            "Mitigations per recovery",
+            f"{RECOVERY_RFMS} x {BANKS} = {mitigations}",
+            (
+                _spread([e.recovery_mitigations for e in episodes])
+                if episodes
+                else "-"
+            ),
+            [
+                LOST_LINE_SLACK * mitigations
+                <= e.recovery_mitigations
+                <= mitigations
+                for e in episodes
+            ],
+        ),
+        (
+            "Hottest row mitigated",
+            "count >= alert's",
+            "yes" if episodes else "-",
+            [e.recovery_max_count >= e.trigger_count for e in episodes],
+        ),
+        (
+            "Activations in the delay",
+            f"{RECOVERY_RFMS}",
+            _spread([e.delay_acts for e in episodes]) if episodes else "-",
+            [e.delay_acts == RECOVERY_RFMS for e in episodes],
+        ),
+    ]
+    return [
+        {
+            "property": name,
+            "spec": spec,
+            "measured": measured,
+            "passed": sum(oks),
+            "total": len(oks),
+        }
+        for name, spec, measured, oks in checks
+    ]
+
+
+def run_protocol(
+    config: FidelityConfig, batch: Path, force: bool = False
+) -> Dict[str, Any]:
+    """Replays one proof of concept against the protocol and stores the record.
+
+    The record holds every back-off ("episodes", in clocks) and the checks.
+    A run with no complete back-off is recorded as failed: nothing was
+    checked.
+    """
+    out_dir = batch / PROTOCOL_TRIAL
+    existing = results.load_record(out_dir)
+    if not force and existing is not None and existing["status"] == "ok":
+        return existing
+
+    defense = defenses.get_defense(config.defense)
+    simulation = sim.poc(
+        defense,
+        out_dir,
+        {
+            f"{config.plugin}.debug": True,
+            f"{config.plugin}.{config.threshold_param}": config.threshold,
+        },
+    )
+    record = _record(
+        PROTOCOL_TRIAL,
+        {
+            "defense": config.defense,
+            "protocol": config.protocol,
+            config.threshold_param: config.threshold,
+        },
+        simulation,
+    )
+    record.update(episodes=[], incomplete=None, checks=[], tck_ns=TCK_NS)
+    try:
+        log = simulation.run()
+        trace = metrics.parse_abo_trace(log)
+        timings = metrics.parse_dram_timings(log)
+        if not trace.episodes:
+            raise ValueError("the run raised no complete back-off")
+        record.update(
+            status="ok",
+            episodes=[dataclasses.asdict(e) for e in trace.episodes],
+            incomplete=trace.incomplete,
+            timings=timings,
+            checks=check_back_offs(trace, timings, config.threshold),
+        )
+    except (RuntimeError, ValueError) as exc:
+        record["error"] = f"{type(exc).__name__}: {exc}"
+    results.save_record(out_dir, record)
+    return record
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    """Runs one trial from the command line."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--config", required=True)
+    parser.add_argument(
+        "--trial",
+        default=PROTOCOL_TRIAL,
+        help="a trial name, e.g. hammer_on_rows16 (default: protocol)",
+    )
+    parser.add_argument("--batch", default=None)
+    parser.add_argument("--force", action="store_true")
+    args = parser.parse_args(argv)
+
+    config = load_config(args.config)
+    batch = results.batch_dir(EXPERIMENT, args.batch or config.name)
+    if args.trial == PROTOCOL_TRIAL:
+        record = run_protocol(config, batch, args.force)
+    else:
+        _, variant, rows = args.trial.split("_")
+        record = run_hammer(
+            config, variant, int(rows[len("rows") :]), batch, args.force
+        )
+    print(f"{record['trial']}: {record['status']}")
+    if record["status"] != "ok":
+        print(record["error"], file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

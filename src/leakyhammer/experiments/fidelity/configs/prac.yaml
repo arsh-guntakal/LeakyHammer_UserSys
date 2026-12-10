@@ -1,0 +1,17 @@
+# PRAC. A worst-case hammer (2, 16 and 128 rows of one bank, round-robin, from
+# two cores, 900,000 accesses each, which is four refresh windows) with PRAC
+# on and with PRAC's counters running but never alerting, and one proof of
+# concept with the plugin's debug output on to replay the back-off protocol.
+defense: prac
+plugin: PRAC
+threshold_param: abo_threshold
+threshold: 128
+# No row ever reaches this: the counters run but nothing is mitigated.
+off_threshold: 1000000
+# ABO_ACT: the spec lets a row gain up to three activations after the alert.
+bound_slack: 3
+peak_counter: prac_peak_count
+protocol: abo
+rows: [2, 16, 128]
+accesses: 900000
+stride: 1
