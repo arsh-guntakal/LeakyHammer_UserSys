@@ -284,7 +284,7 @@ TIMELINE_RC = {
     "font.family": "serif",
     "font.serif": ["STIXGeneral"],
     "mathtext.fontset": "stix",
-    "font.size": 9,
+    "font.size": 8,
     "axes.linewidth": 0.6,
     "pdf.fonttype": 42,
 }
@@ -318,18 +318,17 @@ def plot_timeline(
 ) -> None:
     """Draws each hammered row's counter against the alerts and the stalls.
 
-    One row of subplots per hammered row, ordered by when the recovery reset
-    it; the left column is the whole run and the right one zooms on the
-    back-offs. A grey band is the time the bank was stalled for the recovery.
-    A red line marks an alert, drawn only on the row whose activation raised
-    it; the other rows are annotated where they were refreshed.
+    One subplot per hammered row, ordered by when the recovery reset it, zoomed
+    on the back-offs. A grey band is the time the bank was stalled for the
+    recovery. A dashed red line marks an alert, drawn only on the row whose
+    activation raised it; the other rows are annotated where they were
+    refreshed. The figure is one column wide.
     """
     tck_us = record["tck_ns"] / 1000
     rfm_clk = record["timings"]["nRFM1"]
     episodes = record["episodes"]
     stalls = [(e["recovery_clk"], e["delay_clk"] + rfm_clk) for e in episodes]
     origin = min(clk for _, _, _, clk in record["events"])
-    end = max(clk for _, _, _, clk in record["events"])
 
     def us(clk: float) -> float:
         """Returns a clock as microseconds since the first activation."""
@@ -361,68 +360,36 @@ def plot_timeline(
     with plt.rc_context(TIMELINE_RC):
         fig, axes = plt.subplots(
             len(rows),
-            2,
-            figsize=(7.16, 0.63 * len(rows) + 0.9),
+            1,
+            figsize=(3.5, 0.63 * len(rows) + 0.9),
+            sharex=True,
             sharey=True,
-            gridspec_kw={"width_ratios": [1, 1], "wspace": 0.06},
         )
-        for r, row in enumerate(rows):
+        for ax, row in zip(axes, rows):
             clocks, values = _counter_steps(record["events"], row)
-            for c, ax in enumerate(axes[r]):
-                ax.step(
-                    [us(x) for x in clocks],
-                    values,
-                    where="post",
-                    color="#1f3a5f",
-                    linewidth=1.0,
-                )
-                for start, stop in stall_spans:
-                    ax.axvspan(
-                        start, stop, facecolor="#d9d9d9", edgecolor="none"
-                    )
-                for x in alerts[row]:
-                    ax.axvline(
-                        x, color="#a61e1e", linewidth=2.0, linestyle="--"
-                    )
-                ax.set_xlim(*((0, us(end)) if c == 0 else zoom))
-                ax.set_ylim(0, ceiling)
-                ax.set_yticks([0, config.threshold])
-                ax.set_yticklabels(["0", f"{config.threshold}\n($N_{{BO}}$)"])
-                for side in ("top", "right"):
-                    ax.spines[side].set_visible(False)
-                ax.tick_params(width=0.6, length=2.5)
-                if c == 0:
-                    ax.add_patch(
-                        matplotlib.patches.Rectangle(
-                            (zoom[0], 0),
-                            zoom[1] - zoom[0],
-                            ceiling,
-                            fill=False,
-                            edgecolor="black",
-                            linewidth=0.8,
-                        )
-                    )
-                    if r == 0:
-                        ax.text(
-                            zoom[1] + 0.02 * us(end),
-                            0.6 * ceiling,
-                            "zoomed",
-                            va="center",
-                            fontsize=8,
-                        )
-                if c == 1:
-                    ax.tick_params(labelleft=False)
-                if r < len(rows) - 1:
-                    ax.tick_params(labelbottom=False)
-            axes[r][0].text(
-                0.015, 0.8, f"Row {row}", transform=axes[r][0].transAxes
+            ax.step(
+                [us(x) for x in clocks],
+                values,
+                where="post",
+                color="#1f3a5f",
+                linewidth=1.0,
             )
+            for start, stop in stall_spans:
+                ax.axvspan(start, stop, facecolor="#d9d9d9", edgecolor="none")
+            for x in alerts[row]:
+                ax.axvline(x, color="#a61e1e", linewidth=2.0, linestyle="--")
+            ax.set_xlim(*zoom)
+            ax.set_ylim(0, ceiling)
+            ax.set_yticks([0, config.threshold])
+            for side in ("top", "right"):
+                ax.spines[side].set_visible(False)
+            ax.tick_params(width=0.6, length=2.5)
+            ax.set_ylabel(f"Row {row}", labelpad=2)
         _annotate_timeline(axes, rows, alerts, stall_spans, record, us)
-        axes[-1][0].set_xlabel("Time since the first activation (\u00b5s)")
-        axes[-1][1].set_xlabel("Time since the first activation (\u00b5s)")
-        fig.suptitle("PRAC Timeline", fontsize=11, y=0.995)
+        axes[-1].set_xlabel("Time since the first activation (\u00b5s)")
+        fig.suptitle("PRAC Timeline", fontsize=10, y=0.995)
         fig.text(0.015, 0.5, "Counter value", rotation=90, va="center")
-        fig.subplots_adjust(left=0.11, right=0.99, top=0.93, bottom=0.12)
+        fig.subplots_adjust(left=0.22, right=0.98, top=0.93, bottom=0.14)
         fig.savefig(out_path)
         plt.close(fig)
 
@@ -435,18 +402,18 @@ def _annotate_timeline(
     record: Dict[str, Any],
     us: Callable[[float], float],
 ) -> None:
-    """Labels the zoomed column in place of a legend.
+    """Labels the subplots in place of a legend.
 
-    Alerts get an arrow and a label on the rows that raised them, the first
-    stall a double-headed arrow with a label below it, and the second row's
-    reset an arrow to where its counter dropped.
+    Alerts get an arrow and a label above the counter on the rows that raised
+    them, each stall a double-headed arrow with a label below it, and the
+    second row's reset an arrow to where its counter dropped.
     """
     arrow = {"arrowstyle": "-|>", "color": "black", "linewidth": 0.7}
-    top, bottom = axes[0][1], axes[-1][1]
+    top, bottom = axes[0], axes[-1]
     for ax, row in ((top, rows[0]), (bottom, rows[-1])):
         for x in alerts[row]:
-            # Text sits on the side with room: left of a late alert, right of
-            # an early one.
+            # Text sits on the side with room: right of an early alert, left
+            # of a late one.
             side = 1 if ax is top else -1
             ax.annotate(
                 "",
@@ -477,13 +444,13 @@ def _annotate_timeline(
             if kind == "RFM" and r == row and count > 0
         )
     )
-    axes[1][1].annotate(
+    axes[1].annotate(
         "",
         xy=(drop + 0.03, 600),
         xytext=(drop + 0.7, 600),
         arrowprops=arrow,
     )
-    axes[1][1].text(drop + 0.75, 600, "Row refreshed", ha="left", va="center")
+    axes[1].text(drop + 0.75, 600, "Row refreshed", ha="left", va="center")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
