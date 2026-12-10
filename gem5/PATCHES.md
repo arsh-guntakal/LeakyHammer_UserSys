@@ -73,13 +73,13 @@ the DREAM-C work:
   print of the effective values, so a run's log records them.
 - `src/dram_controller/impl/plugin/prac/prac.cpp`: `reset_period_ns` (every
   counter clears once per tREFW; set to 32 ms in `prac.yaml` and `tprac.yaml`)
-  and the `prac_peak_count` / `prac_peak_at_mitigation` statistics.
+  and the `prac_peak_count` / `prac_peak_at_mitigation` statistics. The debug
+  lines of an activation and of a mitigation end with the clock (`Clk: <n>`),
+  for `metrics.parse_row_events`.
 
 `rrs.cpp` (Randomized Row-Swap) came with the original LeakyHammer artifact.
 It was then checked against the paper (`docs/fidelity/rrs.md`) and changed:
 
-  The debug lines of an activation and of a mitigation also end with the
-  clock (`Clk: <n>`), for `metrics.parse_row_events`.
 - `src/dram_controller/impl/plugin/rrs.cpp`: rewritten as an adapter around
   `rrs_core.h` (swap traffic no longer counted, a correct swap geometry and
   re-swap, the program's row tracked, a replayable debug trace).
