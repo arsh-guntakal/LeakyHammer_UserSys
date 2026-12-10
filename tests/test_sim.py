@@ -138,6 +138,17 @@ def test_debug_can_be_turned_on_though_the_config_omits_it(
 
 
 @pytest.mark.unit
+def test_the_hammer_is_one_process_with_a_cpu_per_thread(
+    tmp_path: Path,
+) -> None:
+    """One program, its arguments, and as many CPUs as threads."""
+    s = sim.hammer(get_defense("audit"), tmp_path, 16, 1000, 1, 3)
+    assert s.guest_command == "./audit_hammer"
+    assert _flag(s.command, "--num-cpu") == "3"
+    assert _flag(s.command, "--options") == "16 1000 1 3"
+
+
+@pytest.mark.unit
 def test_overrides_reject_defense_without_plugin(tmp_path: Path) -> None:
     """Defenses with no tunable plugin refuse overrides."""
     with pytest.raises(ValueError, match="no tunable plugin"):

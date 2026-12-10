@@ -127,8 +127,9 @@ def test_a_hammer_trial_runs_the_audit_harness_with_the_threshold(
     assert (on["status"], on["peak"]) == ("ok", 129)
     assert on["params"]["abo_threshold"] == config.threshold
     assert off["params"]["abo_threshold"] == config.off_threshold
-    assert "audit_poc_sender" in on["provenance"]["guest_command"]
-    assert "--options=16 1000 1;16 1000 1" in commands[0]
+    assert on["provenance"]["guest_command"] == "./audit_hammer"
+    assert "--options=16 1000 1 2" in commands[0]
+    assert "--num-cpu=2" in commands[0]
     plugin = yaml.safe_load(
         (batch / on["trial"] / "ramulator.yaml").read_text()
     )

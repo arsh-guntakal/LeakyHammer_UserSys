@@ -287,6 +287,34 @@ def poc(
     )
 
 
+def hammer(
+    defense: Defense,
+    out_dir: Path,
+    rows: int,
+    accesses: int,
+    stride: int,
+    threads: int,
+    config_overrides: Optional[Mapping[str, Any]] = None,
+) -> Simulation:
+    """Returns a simulation of the stress-test hammer under a Ramulator config.
+
+    One process with "threads" threads, each on its own CPU, each activating
+    "rows" rows of one bank round-robin "accesses" times. The Ramulator
+    config is the "defense"'s (the "audit" harness borrows another defense's).
+    """
+    out_dir = Path(out_dir)
+    config = effective_config(defense, out_dir, config_overrides)
+    programs = [defense.hammer]
+    options = [f"{rows} {accesses} {stride} {threads}"]
+    return Simulation(
+        _gem5_command(out_dir, threads, config, programs, options),
+        out_dir,
+        config,
+        programs,
+        _cwd(),
+    )
+
+
 def sender_only(
     defense: Defense,
     pattern: str,

@@ -84,6 +84,11 @@ class Defense:
         """Returns the compiled proof-of-concept receiver program."""
         return paths.ATTACK_BIN_DIR / f"{self.name}_poc_receiver"
 
+    @property
+    def hammer(self: "Defense") -> Path:
+        """Returns the compiled multi-threaded hammering program."""
+        return paths.ATTACK_BIN_DIR / f"{self.name}_hammer"
+
 
 _PRAC_NOISE = (275, 475, 1075, 1975)
 """Endpoints (275, 1975) and the ~88%-intensity knee point (475)."""
@@ -292,19 +297,19 @@ DEFENSES: Dict[str, Defense] = {
             legacy_stem="prac",
         ),
         # Hammer harness, not a defense: it reuses prac.yaml only so the
-        # simulator has a valid Ramulator config. Its programs (attacks/audit)
-        # hammer N rows of one bank as fast as they can so that a defense's own
-        # counters can be audited; it is in this registry only so the build and
-        # run machinery treats them like any other. Experiments pick the
-        # defense under audit with overrides, and its attack parameters mean
-        # nothing as a covert channel.
+        # simulator has a valid Ramulator config. Its program (attacks/audit)
+        # hammers N rows of one bank from several threads as fast as it can so
+        # that a defense's own counters can be audited; it is in this registry
+        # only so the build and run machinery treats it like any other.
+        # Experiments pick the defense under audit with overrides, and its
+        # attack parameters mean nothing as a covert channel.
         Defense(
             name="audit",
             config_file="prac.yaml",
             txn_period_ns=20000,
             noise_rates=(),
-            poc_options="16 20000 1",
-            roles=("poc_sender", "poc_receiver"),
+            poc_options="",
+            roles=("hammer",),
         ),
         # SRS has no attack of its own; it runs RRS's programs, which hammer two
         # rows of one bank until the defense swaps them.

@@ -1,6 +1,6 @@
 """Figures and tables for a finished fidelity sweep.
 
-Draws two figures per defense: the worst-case hammer (the most activations
+Draws two figures per defense: the stress hammer (the most activations
 any row received unmitigated, with the defense off and on, against the bound
 the defense promises) and the protocol replay (a back-off against the
 specified timeline, with a table of every property checked).
@@ -116,13 +116,13 @@ def plot_hammer(
     ax.set_yscale("log")
     ax.set_xticks(list(xs))
     ax.set_xticklabels([str(r) for r in table["rows"]])
-    ax.set_xlabel("Rows hammered per core (two cores, one bank)")
+    ax.set_xlabel("Rows hammered per thread (two threads, one bank)")
     ax.set_ylabel("Most activations of one row\nsince its last mitigation")
     ax.set_ylim(1, table[["off", "on"]].to_numpy().max() * 4)
     ax.legend(frameon=False, fontsize=9, loc="upper right", ncol=3)
     ax.set_title(
-        f"{config.defense.upper()}: worst-case hammer, "
-        f"{config.accesses:,} accesses per core",
+        f"{config.defense.upper()}: stress hammer, "
+        f"{config.accesses:,} accesses per thread",
         fontsize=STYLE["font_size"],
     )
     fig.tight_layout()

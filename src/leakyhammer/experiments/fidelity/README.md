@@ -4,9 +4,9 @@ Is a defense implemented as specified, and does it bound what it is for?
 
 Two checks, the same for every defense, with one figure each:
 
-1. **Worst-case hammer** (`hammer.pdf`). The audit harness (`attacks/audit`:
-   two cores, each activating N rows of one bank round-robin as fast as it
-   can) runs for four refresh windows, with the defense off and on. The plugin
+1. **Stress hammer** (`hammer.pdf`). The audit harness (`attacks/audit`: one
+   process whose threads, one per CPU, each activate N rows of one bank
+   round-robin as fast as they can) runs for four refresh windows, with the defense off and on. The plugin
    keeps its own count of the most activations any row received since its last
    mitigation (`prac_peak_count` for PRAC). With the defense on, that peak must
    stay at or under the bound the defense promises; with it off, the same

@@ -1,4 +1,4 @@
-"""One fidelity trial: a worst-case hammer, or a replay of a defense's protocol.
+"""One fidelity trial: a stress hammer, or a replay of a defense's protocol.
 
 Two kinds of trial answer two questions about a defense. A hammer trial runs
 the audit harness (two cores activating N rows of one bank round-robin) and
@@ -39,6 +39,7 @@ _CONFIG_KEYS = {
     "rows",
     "accesses",
     "stride",
+    "threads",
 }
 
 PROTOCOL_TRIAL = "protocol"
@@ -83,8 +84,8 @@ class FidelityConfig:
     - peak_counter (str): the plugin statistic holding the most activations a
       row received since its last mitigation.
     - protocol (str): which protocol replay to run ("abo").
-    - rows, accesses, stride: the hammer's rows, accesses per core and row
-      stride.
+    - rows, accesses, stride, threads: the hammer's rows per thread, accesses
+      per thread, row stride and thread count (one CPU each).
     """
 
     name: str
@@ -99,6 +100,7 @@ class FidelityConfig:
     rows: Tuple[int, ...]
     accesses: int
     stride: int
+    threads: int
 
     @property
     def bound(self: "FidelityConfig") -> int:
@@ -130,6 +132,7 @@ def load_config(config: Union[str, Path]) -> FidelityConfig:
         tuple(int(r) for r in raw["rows"]),
         int(raw["accesses"]),
         int(raw["stride"]),
+        int(raw["threads"]),
     )
 
 
@@ -172,7 +175,7 @@ def run_hammer(
     batch: Path,
     force: bool = False,
 ) -> Dict[str, Any]:
-    """Runs one worst-case hammer and stores its record; returns the record.
+    """Runs one stress hammer and stores its record; returns the record.
 
     The record's "peak" is the plugin's statistic: the most activations any
     row received since its last mitigation. A crashed simulation is recorded
@@ -191,10 +194,17 @@ def run_hammer(
     harness = dataclasses.replace(
         defenses.get_defense("audit"),
         config_file=defenses.get_defense(config.defense).config_file,
-        poc_options=f"{rows} {config.accesses} {config.stride}",
     )
     key = f"{config.plugin}.{config.threshold_param}"
-    simulation = sim.poc(harness, out_dir, {key: threshold})
+    simulation = sim.hammer(
+        harness,
+        out_dir,
+        rows,
+        config.accesses,
+        config.stride,
+        config.threads,
+        {key: threshold},
+    )
     record = _record(
         name,
         {
@@ -203,6 +213,7 @@ def run_hammer(
             "rows": rows,
             "accesses": config.accesses,
             "stride": config.stride,
+            "threads": config.threads,
             config.threshold_param: threshold,
         },
         simulation,
