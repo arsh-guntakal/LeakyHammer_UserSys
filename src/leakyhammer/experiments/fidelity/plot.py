@@ -116,7 +116,7 @@ def plot_hammer(
     ax.set_yscale("log")
     ax.set_xticks(list(xs))
     ax.set_xticklabels([str(r) for r in table["rows"]])
-    ax.set_xlabel("Rows hammered round-robin in one bank")
+    ax.set_xlabel("Rows hammered per core (two cores, one bank)")
     ax.set_ylabel("Most activations of one row\nsince its last mitigation")
     ax.set_ylim(1, table[["off", "on"]].to_numpy().max() * 4)
     ax.legend(frameon=False, fontsize=9, loc="upper right", ncol=3)
