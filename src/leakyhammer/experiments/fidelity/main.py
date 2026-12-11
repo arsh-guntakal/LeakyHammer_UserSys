@@ -44,7 +44,15 @@ _CONFIG_KEYS = {
     "timeline_threads",
     "timeline_accesses",
     "timeline_stride",
+    "timeline_kind",
+    "timeline_overrides",
 }
+
+_OPTIONAL_KEYS = {"timeline_kind", "timeline_overrides"}
+"""Keys a config may leave out."""
+
+TIMELINE_KINDS = ("abo", "tb_rfm")
+"""Timeline figures: a back-off defense's alerts, or periodic RFMs."""
 
 PROTOCOL_TRIAL = "protocol"
 """Name of the protocol trial's directory."""
@@ -95,6 +103,11 @@ class FidelityConfig:
       per thread, row stride and thread count (one CPU each).
     - timeline_rows, timeline_threads, timeline_accesses, timeline_stride: the
       same for the timeline trial, which logs every activation of a few rows.
+    - timeline_kind (str): "abo" for a defense that raises alerts, "tb_rfm"
+      for one that mitigates on a timer (TPRAC).
+    - timeline_overrides (tuple): plugin parameters ("Plugin.param", value) the
+      timeline trial sets, such as the timer's window.
+    - protocol "none" and an empty "rows" leave out the replay and the sweep.
     """
 
     name: str
@@ -114,6 +127,8 @@ class FidelityConfig:
     timeline_threads: int
     timeline_accesses: int
     timeline_stride: int
+    timeline_kind: str = "abo"
+    timeline_overrides: Tuple[Tuple[str, Any], ...] = ()
 
     @property
     def bound(self: "FidelityConfig") -> int:
@@ -124,13 +139,18 @@ class FidelityConfig:
 def load_config(config: Union[str, Path]) -> FidelityConfig:
     """Loads a fidelity config by name or by file path."""
     name, raw = load_yaml_config(config, CONFIG_DIR, _CONFIG_KEYS)
-    missing = sorted(_CONFIG_KEYS - set(raw))
+    missing = sorted(_CONFIG_KEYS - _OPTIONAL_KEYS - set(raw))
     if missing:
         raise ValueError(f"{name}: missing key(s) {missing}")
-    if raw["protocol"] != "abo":
+    if raw["protocol"] not in ("abo", "none"):
         raise ValueError(f"{name}: unknown protocol '{raw['protocol']}'")
-    if not raw["rows"]:
+    if not raw["rows"] and raw["protocol"] != "none":
         raise ValueError(f"{name}: 'rows' must list at least one entry")
+    kind = str(raw.get("timeline_kind", "abo"))
+    if kind not in TIMELINE_KINDS:
+        raise ValueError(
+            f"{name}: timeline_kind '{kind}' not in {TIMELINE_KINDS}"
+        )
     defenses.get_defense(raw["defense"])
     return FidelityConfig(
         name,
@@ -150,6 +170,8 @@ def load_config(config: Union[str, Path]) -> FidelityConfig:
         int(raw["timeline_threads"]),
         int(raw["timeline_accesses"]),
         int(raw["timeline_stride"]),
+        kind,
+        tuple(sorted((raw.get("timeline_overrides") or {}).items())),
     )
 
 
@@ -161,7 +183,8 @@ def hammer_trial_name(variant: str, rows: int) -> str:
 def trial_names(config: FidelityConfig) -> List[str]:
     """Returns every trial of a config, hammer trials first."""
     names = [hammer_trial_name(v, r) for r in config.rows for v in VARIANTS]
-    return [*names, PROTOCOL_TRIAL, TIMELINE_TRIAL]
+    protocol = [PROTOCOL_TRIAL] if config.protocol != "none" else []
+    return [*names, *protocol, TIMELINE_TRIAL]
 
 
 def _record(
@@ -420,10 +443,7 @@ def run_timeline(
         config.timeline_accesses,
         config.timeline_stride,
         config.timeline_threads,
-        {
-            f"{config.plugin}.debug": True,
-            f"{config.plugin}.{config.threshold_param}": config.threshold,
-        },
+        _timeline_overrides(config),
     )
     record = _record(
         TIMELINE_TRIAL,
@@ -434,10 +454,19 @@ def run_timeline(
             "stride": config.timeline_stride,
             "threads": config.timeline_threads,
             config.threshold_param: config.threshold,
+            "kind": config.timeline_kind,
+            "overrides": dict(config.timeline_overrides),
         },
         simulation,
     )
-    record.update(bank=None, rows=[], events=[], episodes=[], tck_ns=TCK_NS)
+    record.update(
+        kind=config.timeline_kind,
+        bank=None,
+        rows=[],
+        events=[],
+        episodes=[],
+        tck_ns=TCK_NS,
+    )
     try:
         log = simulation.run()
         record.update(_timeline(log, config))
@@ -446,6 +475,18 @@ def run_timeline(
         record["error"] = f"{type(exc).__name__}: {exc}"
     results.save_record(out_dir, record)
     return record
+
+
+def _timeline_overrides(config: FidelityConfig) -> Dict[str, Any]:
+    """Returns the plugin parameters a timeline trial runs with."""
+    overrides: Dict[str, Any] = {
+        f"{config.plugin}.debug": True,
+        f"{config.plugin}.{config.threshold_param}": config.threshold,
+    }
+    if config.timeline_kind == "tb_rfm":
+        overrides["TPRAC.debug"] = True
+    overrides.update(dict(config.timeline_overrides))
+    return overrides
 
 
 def _timeline(log: Path, config: FidelityConfig) -> Dict[str, Any]:
@@ -461,22 +502,30 @@ def _timeline(log: Path, config: FidelityConfig) -> Dict[str, Any]:
     ranked = sorted(busiest, key=lambda k: -busiest[k])[: config.timeline_rows]
     bank = ranked[0][0]
     rows = sorted(row for b, row in ranked if b == bank)
-    trace = metrics.parse_abo_trace(log)
-    if not trace.episodes:
-        raise ValueError("the run raised no complete back-off")
     mine = [e for e in events if e.bank == bank and e.row in rows]
     # The hammer starts when its rows first count one; an activation of a row
     # before that is the program's own start-up touching its memory.
     start = min(e.clk for e in mine if e.kind == "ACT" and e.count == 1)
-    return {
+    found: Dict[str, Any] = {
         "bank": bank,
         "rows": rows,
         "events": [
             [e.kind, e.row, e.count, e.clk] for e in mine if e.clk >= start
         ],
-        "episodes": [dataclasses.asdict(e) for e in trace.episodes],
         "timings": metrics.parse_dram_timings(log),
     }
+    if config.timeline_kind == "tb_rfm":
+        trace = metrics.parse_tb_rfm_trace(log)
+        found["window_ns"] = trace.window_ns
+        found["alerts"] = metrics.parse_counter(log, "prac_num_recovery")
+        if not any(e[0] == "RFM" for e in found["events"]):
+            raise ValueError("no timing-based RFM mitigated a hammered row")
+        return found
+    trace_abo = metrics.parse_abo_trace(log)
+    if not trace_abo.episodes:
+        raise ValueError("the run raised no complete back-off")
+    found["episodes"] = [dataclasses.asdict(e) for e in trace_abo.episodes]
+    return found
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

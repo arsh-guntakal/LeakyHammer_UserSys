@@ -28,6 +28,11 @@ Two checks, the same for every defense, with one figure each:
    stalled by the recovery. A recovery resets four rows per bank, so the fifth
    row waits for the next back-off.
 
+TPRAC's timeline (`tprac-timeline.pdf`, config `tprac`) has the same five
+rows, but no alert is ever raised: a grey band marks each periodic RFM, which
+comes every window whatever the counters hold and resets the bank's hottest row,
+so the counters climb in a sawtooth far below the back-off threshold.
+
 ## Run it
 
 ```bash

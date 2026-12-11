@@ -316,6 +316,127 @@ def _alert_rows(record: Dict[str, Any]) -> List[int]:
 def plot_timeline(
     config: FidelityConfig, record: Dict[str, Any], out_path: Path
 ) -> None:
+    """Draws a timeline of the kind the config's defense calls for."""
+    if record["kind"] == "tb_rfm":
+        plot_tb_rfm_timeline(config, record, out_path)
+    else:
+        plot_abo_timeline(config, record, out_path)
+
+
+def plot_tb_rfm_timeline(
+    config: FidelityConfig, record: Dict[str, Any], out_path: Path
+) -> None:
+    """Draws each hammered row's counter against the periodic RFMs.
+
+    One subplot per hammered row, ordered by when an RFM first reset it. A grey
+    band is the time the bank was stalled by an RFM; the RFMs come at fixed
+    intervals whatever the counters hold, and each resets the bank's hottest
+    row, so every counter climbs in a sawtooth far below the back-off
+    threshold and no alert is raised.
+    """
+    tck_us = record["tck_ns"] / 1000
+    rfm_clk = record["timings"]["nRFM1"]
+    events = record["events"]
+    origin = min(clk for _, _, _, clk in events)
+    end = max(clk for _, _, _, clk in events)
+
+    def us(clk: float) -> float:
+        """Returns a clock as microseconds since the first activation."""
+        return (clk - origin) * tck_us
+
+    resets = sorted(clk for kind, _, _, clk in events if kind == "RFM")
+    rows = sorted(
+        record["rows"],
+        key=lambda row: min(
+            clk for kind, r, _, clk in events if kind == "RFM" and r == row
+        ),
+    )
+    ceiling = 70
+    with plt.rc_context(TIMELINE_RC):
+        fig, axes = plt.subplots(
+            len(rows),
+            1,
+            figsize=(3.5, 0.63 * len(rows) + 0.9),
+            sharex=True,
+            sharey=True,
+        )
+        for ax, row in zip(axes, rows):
+            clocks, values = _counter_steps(events, row)
+            ax.step(
+                [us(x) for x in clocks],
+                values,
+                where="post",
+                color="#1f3a5f",
+                linewidth=1.0,
+            )
+            for clk in resets:
+                ax.axvspan(
+                    us(clk),
+                    us(clk + rfm_clk),
+                    facecolor="#bdbdbd",
+                    edgecolor="#bdbdbd",
+                    linewidth=0.6,
+                )
+            ax.set_xlim(0, us(end))
+            ax.set_ylim(0, ceiling)
+            ax.set_yticks([0, 20, 40])
+            for side in ("top", "right"):
+                ax.spines[side].set_visible(False)
+            ax.tick_params(width=0.6, length=2.5)
+            ax.set_ylabel(f"Row {row}", labelpad=2)
+        arrow = {"arrowstyle": "-|>", "color": "black", "linewidth": 0.7}
+        label = {
+            "ha": "left",
+            "va": "center",
+            "bbox": {"facecolor": "white", "edgecolor": "none", "pad": 0.8},
+            "zorder": 6,
+        }
+        stall = us(resets[0])
+        axes[0].annotate(
+            "",
+            xy=(stall + 0.6, 55),
+            xytext=(stall + 5, 55),
+            arrowprops=arrow,
+        )
+        axes[0].text(stall + 5.4, 55, "Bank stalled", **label)
+        drop = us(
+            min(c for k, r, _, c in events if k == "RFM" and r == rows[1])
+        )
+        axes[1].annotate(
+            "Row refreshed",
+            xy=(drop + 0.2, 10),
+            xytext=(drop + 3, 57),
+            arrowprops=arrow,
+            ha="left",
+            va="center",
+        )
+        left, right = us(resets[4]), us(resets[5])
+        axes[-1].annotate(
+            "",
+            xy=(left, 60),
+            xytext=(right, 60),
+            arrowprops={**arrow, "arrowstyle": "<|-|>"},
+        )
+        axes[-1].text(
+            (left + right) / 2,
+            52,
+            f"{record['window_ns'] / 1000:g} \u00b5s",
+            ha="center",
+            va="top",
+            bbox=label["bbox"],
+            zorder=6,
+        )
+        axes[-1].set_xlabel("Time since the first activation (\u00b5s)")
+        fig.suptitle("TPRAC Timeline", fontsize=10, y=0.995)
+        fig.text(0.02, 0.5, "Counter value", rotation=90, va="center")
+        fig.subplots_adjust(left=0.22, right=0.98, top=0.93, bottom=0.14)
+        fig.savefig(out_path)
+        plt.close(fig)
+
+
+def plot_abo_timeline(
+    config: FidelityConfig, record: Dict[str, Any], out_path: Path
+) -> None:
     """Draws each hammered row's counter against the alerts and the stalls.
 
     One subplot per hammered row, ordered by when the recovery reset it, zoomed
@@ -470,19 +591,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     out = batch / "analysis"
     out.mkdir(parents=True, exist_ok=True)
 
-    table = hammer_table(config, records)
-    table.to_csv(out / "hammer.csv", index=False)
-    plot_hammer(config, table, out / "hammer.pdf")
-    protocol = records[PROTOCOL_TRIAL]
-    pd.DataFrame(protocol["checks"]).to_csv(out / "protocol.csv", index=False)
-    plot_protocol(config, protocol, out / "protocol.pdf")
+    protocol = records.get(PROTOCOL_TRIAL)
+    if config.rows:
+        table = hammer_table(config, records)
+        table.to_csv(out / "hammer.csv", index=False)
+        plot_hammer(config, table, out / "hammer.pdf")
+        print(table.to_string(index=False))
+        print(f"bound: {config.bound}")
+    if protocol is not None:
+        pd.DataFrame(protocol["checks"]).to_csv(
+            out / "protocol.csv", index=False
+        )
+        plot_protocol(config, protocol, out / "protocol.pdf")
     plot_timeline(
         config, records[TIMELINE_TRIAL], out / f"{config.defense}-timeline.pdf"
     )
 
-    print(table.to_string(index=False))
-    print(f"bound: {config.bound}")
-    for check in protocol["checks"]:
+    for check in protocol["checks"] if protocol else []:
         print(
             f"{check['property']}: {check['passed']}/{check['total']} "
             f"({check['measured']}; specified {check['spec']})"

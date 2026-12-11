@@ -344,3 +344,81 @@ def test_prac_is_held_to_its_bound_and_follows_its_protocol(
     assert off["peak"] > config.bound
     assert len(protocol["episodes"]) > 1
     assert all(c["passed"] == c["total"] for c in protocol["checks"])
+
+
+def _tb_rfm_log() -> str:
+    """Returns a TPRAC timeline log: five rows, one reset per window."""
+    lines = [
+        "[TPRAC] window: 6070 ns = 9712 clk, first RFM at clk 9152",
+        "[Ramulator::DDR5-VRR] nRFM1: 560",
+    ]
+    rows = [1000 + 2 * i for i in range(5)]
+    clk = 100
+    for window in range(6):
+        for i in range(10):
+            row = rows[i % 5]
+            lines.append(
+                f"[PRAC] [3] [ACT] Row: {row} Act: {i // 5 + 1} Clk: {clk}"
+            )
+            clk += 100
+        lines.append(
+            f"[PRAC] [3] [RFM] Row: {rows[window % 5]} Act: 2 Clk: {clk}"
+        )
+        clk += 700
+    lines += ["      prac_num_recovery: 0", "      tprac_num_tb_rfm: 12"]
+    return "\n".join(lines) + "\n"
+
+
+@pytest.mark.unit
+def test_the_tprac_config_has_a_timeline_and_nothing_else() -> None:
+    """The TPRAC config runs one trial: a timeline with a timer, no replay."""
+    config = fidelity.load_config("tprac")
+    assert config.timeline_kind == "tb_rfm"
+    assert fidelity.trial_names(config) == [fidelity.TIMELINE_TRIAL]
+    assert dict(config.timeline_overrides) == {"TPRAC.tb_rfm_window_ns": 6070}
+
+
+@pytest.mark.unit
+def test_a_tb_rfm_timeline_keeps_the_resets_and_the_window(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The record holds each row's resets, the window and no alert."""
+    seen: Dict[str, Any] = {}
+
+    def run(self: sim.Simulation, timeout: Optional[float] = None) -> Path:
+        seen["command"] = " ".join(self.command)
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        self.log_path.write_text(_tb_rfm_log())
+        return self.log_path
+
+    monkeypatch.setattr(sim.Simulation, "run", run)
+    config = fidelity.load_config("tprac")
+    record = fidelity.run_timeline(config, results.batch_dir("fidelity", "tp"))
+    assert record["status"] == "ok", record["error"]
+    assert record["kind"] == "tb_rfm"
+    assert (record["window_ns"], record["alerts"]) == (6070, 0)
+    assert [e[1] for e in record["events"] if e[0] == "RFM"] == [
+        1000,
+        1002,
+        1004,
+        1006,
+        1008,
+        1000,
+    ]
+    config_text = (
+        results.batch_dir("fidelity", "tp") / "timeline" / "ramulator.yaml"
+    ).read_text(encoding="utf-8")
+    assert "tb_rfm_window_ns: 6070" in config_text
+
+
+@pytest.mark.unit
+def test_a_tb_rfm_timeline_is_drawn(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The periodic-RFM figure is written from a stored record."""
+    monkeypatch.setattr(sim.Simulation, "run", _fake_run(_tb_rfm_log()))
+    config = fidelity.load_config("tprac")
+    record = fidelity.run_timeline(config, results.batch_dir("fidelity", "tpd"))
+    out = tmp_path / "tprac-timeline.pdf"
+    fidelityplot.plot_timeline(config, record, out)
+    assert out.stat().st_size > 0

@@ -31,7 +31,8 @@ def jobs(
         for rows in config.rows
         for variant in VARIANTS
     ]
-    calls.append(lambda: run_protocol(config, batch, force))
+    if config.protocol != "none":
+        calls.append(lambda: run_protocol(config, batch, force))
     calls.append(lambda: run_timeline(config, batch, force))
     return calls
 
