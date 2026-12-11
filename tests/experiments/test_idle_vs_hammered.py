@@ -1,5 +1,6 @@
 """The idle-vs-hammered experiment: probe trials, their table and figure."""
 
+import dataclasses
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
@@ -261,7 +262,9 @@ def test_the_probe_sees_the_alert_only_when_hammered(
     require_simulator: None, results_root: Path
 ) -> None:
     """Under PRAC the hammered probe sees back-off stalls; the idle one none."""
-    config = ivh.ProbeConfig("e2e", 3000, 128, 2, 2, _TRACKED.defenses[:1])
+    config = dataclasses.replace(
+        _config(3000), name="e2e", defenses=_TRACKED.defenses[:1]
+    )
     batch = results.batch_dir("idle_vs_hammered", "e2e")
     idle = ivh.run_trial(config, config.defenses[0], "idle", batch)
     hammered = ivh.run_trial(config, config.defenses[0], "hammered", batch)
