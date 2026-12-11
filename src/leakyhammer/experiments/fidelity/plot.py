@@ -394,9 +394,9 @@ def plot_tb_rfm_timeline(
         stall = us(resets[0])
         axes[0].annotate(
             "",
-            xy=(stall + 0.6, 55),
+            xy=(stall + rfm_clk * tck_us / 1000 + 0.05, 55),
             xytext=(stall + 13, 55),
-            arrowprops=arrow,
+            arrowprops={**arrow, "shrinkA": 0, "shrinkB": 0},
         )
         axes[0].text(stall + 13.5, 55, "Bank stalled", **label)
         drop = us(
@@ -410,16 +410,15 @@ def plot_tb_rfm_timeline(
             ha="left",
             va="center",
         )
-        # The ticks sit on two consecutive RFMs, so the span is one window.
+        # The heads sit on two consecutive RFMs, so the span is one window.
         left, right = us(resets[4]), us(resets[5])
         axes[-1].annotate(
             "",
             xy=(left, 64),
             xytext=(right, 64),
             arrowprops={
-                "arrowstyle": "|-|,widthA=0.9,widthB=0.9",
-                "color": "black",
-                "linewidth": 0.7,
+                **arrow,
+                "arrowstyle": "<|-|>",
                 "shrinkA": 0,
                 "shrinkB": 0,
             },
@@ -427,7 +426,7 @@ def plot_tb_rfm_timeline(
         axes[-1].text(
             (left + right) / 2,
             58,
-            f"{record['window_ns']} nanoseconds",
+            f"{record['window_ns']}ns",
             ha="center",
             va="top",
             bbox=label["bbox"],
