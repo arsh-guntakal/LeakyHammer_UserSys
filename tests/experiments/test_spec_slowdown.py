@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
+import matplotlib.figure
 import matplotlib.image
 import pytest
 import yaml
@@ -267,6 +268,44 @@ def test_overview_is_double_column_width_with_placeholders(
     assert slowplot.DOUBLE_COLUMN_INCHES == 7.16
     width, _ = matplotlib.image.imread(str(out)).shape[1::-1]
     assert width == pytest.approx(7.16 * 100, abs=2)
+
+
+@pytest.mark.unit
+def test_appendix_config_has_ten_programs_and_the_hammer_placeholders() -> None:
+    """Ten programs, PRAC measured, the rest and four hammers drawn empty."""
+    config = slow.load_config("appendix")
+    assert len(config.benchmarks) == 10
+    assert config.defenses == ("baseline", "prac")
+    assert config.planned == ("tprac", "dream_r", "dream", "rrs", "srs")
+    assert config.after_mean == (
+        "Hammer-1",
+        "Hammer-2",
+        "Hammer-16",
+        "Hammer-128",
+    )
+
+
+@pytest.mark.unit
+def test_overview_puts_the_mean_before_the_after_mean_groups(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Groups run: programs, geometric mean, then the placeholder workloads."""
+    config = slow.load_config("appendix")
+    labels = []
+
+    def capture(self: matplotlib.figure.Figure, *args: object) -> None:
+        labels.extend(t.get_text() for t in self.axes[0].get_xticklabels())
+
+    monkeypatch.setattr(matplotlib.figure.Figure, "savefig", capture)
+    slowplot.plot_overview({}, config, str(tmp_path / "f.png"))
+    assert labels[-5:] == [
+        "geomean",
+        "Hammer-1",
+        "Hammer-2",
+        "Hammer-16",
+        "Hammer-128",
+    ]
+    assert len(labels) == 15
 
 
 @pytest.mark.unit

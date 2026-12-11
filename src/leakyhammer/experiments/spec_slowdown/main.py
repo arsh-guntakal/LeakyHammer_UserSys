@@ -51,6 +51,7 @@ _CONFIG_KEYS = {
     "benchmarks",
     "reference",
     "planned",
+    "after_mean",
     "figure",
     "matched_controls",
 }
@@ -103,6 +104,8 @@ class SlowdownConfig:
     - reference (str): the configuration that is 1.0x.
     - planned (tuple[str, ...]): series drawn as placeholders because they are
       not measured yet; they are never run.
+    - after_mean (tuple[str, ...]): groups an overview draws after the
+      geometric mean as placeholders (workloads not measured here).
     - figure (str): one of "FIGURES".
     - matched_controls (bool): divide each defense by its own no-defense
       system ("control") instead of by "reference".
@@ -116,6 +119,7 @@ class SlowdownConfig:
     planned: Tuple[str, ...] = ()
     figure: str = "grouped"
     matched_controls: bool = False
+    after_mean: Tuple[str, ...] = ()
 
 
 def control(defense: str) -> str:
@@ -247,6 +251,7 @@ def load_config(config: Union[str, Path]) -> SlowdownConfig:
         tuple(str(d) for d in raw.get("planned", [])),
         figure,
         matched,
+        tuple(str(g) for g in raw.get("after_mean", [])),
     )
 
 

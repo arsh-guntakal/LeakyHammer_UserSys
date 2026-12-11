@@ -14,6 +14,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence
 
 import matplotlib
+import matplotlib.axes
 import matplotlib.patches
 
 # Headless-safe; must be selected before pyplot is first imported.
@@ -22,6 +23,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from leakyhammer import results
+from leakyhammer.experiments.fidelity.plot import TIMELINE_RC
 from leakyhammer.experiments.spec_slowdown.main import (
     EXPERIMENT,
     SlowdownConfig,
@@ -51,6 +53,7 @@ COLORS = {
     "dream_r": "tab:red",
     "rrs": "tab:purple",
     "tprac": "tab:brown",
+    "srs": "tab:cyan",
 }
 """One color per technique, the same in every figure."""
 
@@ -63,6 +66,7 @@ LABELS = {
     "dream_r": "DREAM-R",
     "rrs": "RRS",
     "tprac": "TPRAC",
+    "srs": "SRS",
 }
 """Legend names; a configuration not listed is shown as it is written."""
 
@@ -174,10 +178,29 @@ def plot_overview(
         and not (config.matched_controls and d in CONTROLS)
     ]
     series += [d for d in config.planned if d not in series]
-    groups = [b.name for b in config.benchmarks] + [MEAN]
+    names = [b.name for b in config.benchmarks]
+    groups = [*names, MEAN, *config.after_mean]
     width = 0.8 / len(series)
-    fig, ax = plt.subplots(figsize=(DOUBLE_COLUMN_INCHES, 2.6))
-    ax.axvline(len(groups) - 1.5, color="0.5", linewidth=0.5)
+    with plt.rc_context(TIMELINE_RC):
+        fig, ax = plt.subplots(figsize=(DOUBLE_COLUMN_INCHES, 2.6))
+        _draw_overview(ax, table, config, series, groups, width)
+        fig.tight_layout(pad=0.3)
+        fig.savefig(out_path)
+        plt.close(fig)
+
+
+def _draw_overview(
+    ax: matplotlib.axes.Axes,
+    table: Dict[str, Dict[str, float]],
+    config: SlowdownConfig,
+    series: List[str],
+    groups: List[str],
+    width: float,
+) -> None:
+    """Draws the bars, legend and axes of an overview on "ax"."""
+    mean_at = len(config.benchmarks)
+    for edge in (mean_at - 0.5, mean_at + 0.5):
+        ax.axvline(edge, color="0.5", linewidth=0.5)
 
     def color(name: str) -> str:
         return COLORS.get(split_threshold(name)[0], "0.5")
@@ -191,7 +214,7 @@ def plot_overview(
                 table[group][name] if measured else 1.0,
                 width,
                 color=color(name) if measured else "white",
-                edgecolor="black" if measured else "0.6",
+                edgecolor="black" if measured else color(name),
                 linewidth=0.3,
                 hatch=None if measured else "////",
             )
@@ -232,9 +255,6 @@ def plot_overview(
     )
     ax.tick_params(axis="y", labelsize=6)
     ax.set_ylabel("Slowdown (simulated time)", fontsize=7)
-    fig.tight_layout(pad=0.3)
-    fig.savefig(out_path)
-    plt.close(fig)
 
 
 def plot_threshold(

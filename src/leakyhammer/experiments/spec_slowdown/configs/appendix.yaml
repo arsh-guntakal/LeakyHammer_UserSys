@@ -1,14 +1,16 @@
 # Appendix figure: ten SPEC CPU2017 programs under no defense and PRAC.
 # Selection: every staged program ran 20M instructions with no defense and
 # was ranked by L2 misses per kilo-instruction (the DRAM reads that PRAC's
-# counters see). Taken: the six most memory-intensive that ran to the cap
-# (lbm, bwaves, deepsjeng, xz, cam4, blender; gcc stops early), the three
-# pointer-chasing programs SPEC is known for (mcf, xalancbmk, omnetpp) and the
-# least intensive of the lot (perlbench) as the control that should not slow
-# down. Prefix caveat: the first 20M instructions include start-up work (for
+# counters see). Taken: the most memory-intensive that ran to the cap under
+# PRAC (bwaves, deepsjeng, xz, cam4, blender, then leela; lbm, the most
+# intensive, is left out because its PRAC run needs over two hours and gcc
+# stops early on its input), the three pointer-chasing programs SPEC is known
+# for (mcf, xalancbmk, omnetpp) and the least intensive of the lot (perlbench)
+# as the control that should not slow down. Prefix caveat: the first 20M instructions include start-up work (for
 # example deepsjeng clearing its hash table), which inflates its MPKI.
 # PRAC: back-off at 995 for a RowHammer threshold of 1,024, against the
-# baseline memory system. The other defenses are hatched placeholders.
+# baseline memory system. The other defenses, and the four hammer workloads
+# drawn after the geometric mean, are hatched placeholders.
 #   run --config appendix --batch select20m --timeout 5400 -j 10
 #   plot --config appendix --batch select20m
 figure: overview
@@ -16,14 +18,15 @@ max_insts: 20000000
 reference: baseline
 matched_controls: true
 defenses: [baseline, prac]
-planned: [tprac, dream, dream_r, rrs]
+planned: [tprac, dream_r, dream, rrs, srs]
+after_mean: [Hammer-1, Hammer-2, Hammer-16, Hammer-128]
 benchmarks:
-  - name: lbm_r
   - name: bwaves_r
   - name: deepsjeng_r
   - name: xz_r
   - name: cam4_r
   - name: blender_r
+  - name: leela_r
   - name: mcf_r
   - name: xalancbmk_r
   - name: omnetpp_r
