@@ -338,7 +338,12 @@ def plot_tb_rfm_timeline(
     rfm_clk = record["timings"]["nRFM1"]
     events = record["events"]
     origin = min(clk for _, _, _, clk in events)
-    end = max(clk for _, _, _, clk in events)
+    # Every row has a counter up to its own last event; draw only up to the
+    # earliest of those, so no subplot ends before the right edge.
+    end = min(
+        max(clk for _, r, _, clk in events if r == row)
+        for row in record["rows"]
+    )
 
     def us(clk: float) -> float:
         """Returns a clock as microseconds since the first activation."""
