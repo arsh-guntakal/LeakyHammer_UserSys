@@ -11,7 +11,6 @@ from typing import Optional, Sequence
 
 from leakyhammer import results
 from leakyhammer.experiments.idle_vs_hammered.main import (
-    CASES,
     EXPERIMENT,
     load_config,
     run_trial,
@@ -35,7 +34,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     config = load_config(args.config)
     batch = results.batch_dir(EXPERIMENT, args.batch or config.name)
-    trials = [(c, k) for c in config.defenses for k in CASES]
+    trials = [(c, k) for c in config.defenses for k in c.kinds]
     with ThreadPoolExecutor(max_workers=args.j) as pool:
         records = list(
             pool.map(

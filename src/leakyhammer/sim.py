@@ -323,18 +323,23 @@ def probe(
     probe_rows: int,
     stride: int,
     config_overrides: Optional[Mapping[str, Any]] = None,
+    probe_bank: int = 0,
 ) -> Simulation:
     """Returns a simulation of the latency probe, hammered or idle.
 
     One thread times "accesses" flushed loads over "probe_rows" rows of one
     bank; a second hammers "hammer_rows" rows of another bank until the probe
     finishes, or, with zero, does nothing. Both runs use two CPUs, so they
-    differ only in the hammering.
+    differ only in the hammering. The probe is in bank 0 of its bank group, or
+    in "probe_bank" (3 is the hammer's own bank index).
     """
     out_dir = Path(out_dir)
     config = effective_config(defense, out_dir, config_overrides)
     programs = [defense.probe]
     options = [f"{hammer_rows} {accesses} {probe_rows} {stride}"]
+    # The default adds no argument, so the guest's stack is as it was.
+    if probe_bank:
+        options[0] += f" {probe_bank}"
     return Simulation(
         _gem5_command(out_dir, 2, config, programs, options),
         out_dir,

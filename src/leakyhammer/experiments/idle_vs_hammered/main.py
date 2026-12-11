@@ -27,7 +27,14 @@ CONFIG_DIR = Path(__file__).parent / "configs"
 """Where named configs live."""
 
 CASES = ("idle", "hammered")
-"""The two situations each defense is probed in."""
+"""The situations every defense is probed in."""
+
+OVERLAP = "hammered_overlap"
+"""The extra situation of a defense whose stall is limited to one bank index:
+the probe shares the hammer's bank index."""
+
+OVERLAP_PROBE_BANK = 3
+"""The hammer's bank index, which the overlapping probe takes."""
 
 _CONFIG_KEYS = {
     "accesses",
@@ -37,7 +44,7 @@ _CONFIG_KEYS = {
     "defenses",
 }
 
-_OPTIONAL_KEYS = {"figure"}
+_OPTIONAL_KEYS = {"figure", "panel_inches"}
 
 COUNTERS = (
     "prac_num_recovery",
@@ -57,11 +64,18 @@ class Case:
     - name (str): the defense's registry name (its Ramulator config).
     - label (str): the name drawn in the figure.
     - overrides (dict): Ramulator plugin parameters ("Plugin.param").
+    - overlap (bool): also probe from the hammer's bank index.
     """
 
     name: str
     label: str
     overrides: Tuple[Tuple[str, Any], ...] = ()
+    overlap: bool = False
+
+    @property
+    def kinds(self: "Case") -> Tuple[str, ...]:
+        """Returns the situations this defense is probed in, in figure order."""
+        return CASES + ((OVERLAP,) if self.overlap else ())
 
 
 @dataclass(frozen=True)
@@ -76,6 +90,7 @@ class ProbeConfig:
     - stride (int): row distance between hammered rows.
     - defenses (tuple[Case, ...]): defenses to probe, in figure order.
     - figure (str): the figure's file stem, before "-idle-vs-hammered".
+    - panel_inches (float): the height of one subplot in the figure.
     """
 
     name: str
@@ -85,6 +100,7 @@ class ProbeConfig:
     stride: int
     defenses: Tuple[Case, ...]
     figure: str
+    panel_inches: float
 
 
 def load_config(config: Union[str, Path]) -> ProbeConfig:
@@ -97,6 +113,7 @@ def load_config(config: Union[str, Path]) -> ProbeConfig:
             str(d["name"]),
             str(d["label"]),
             tuple(sorted((d.get("overrides") or {}).items())),
+            bool(d.get("overlap", False)),
         )
         for d in raw["defenses"]
     )
@@ -115,19 +132,20 @@ def load_config(config: Union[str, Path]) -> ProbeConfig:
                 "-".join(c.label.lower().replace(" ", "-") for c in cases),
             )
         ),
+        float(raw.get("panel_inches", 0.6)),
     )
 
 
 def trial_name(defense: str, case: str) -> str:
     """Returns a trial's directory name."""
-    if case not in CASES:
-        raise ValueError(f"Unknown case '{case}'; choose from {CASES}")
+    if case not in (*CASES, OVERLAP):
+        raise ValueError(f"Unknown case '{case}'")
     return f"{defense}_{case}"
 
 
 def trial_names(config: ProbeConfig) -> List[str]:
     """Returns every trial a config needs, in figure order."""
-    return [trial_name(c.name, k) for c in config.defenses for k in CASES]
+    return [trial_name(c.name, k) for c in config.defenses for k in c.kinds]
 
 
 def _read_counters(log: Path) -> Dict[str, int]:
@@ -165,7 +183,7 @@ def run_trial(
         defenses.get_defense("audit"),
         config_file=defenses.get_defense(case.name).config_file,
     )
-    hammer_rows = config.hammer_rows if kind == "hammered" else 0
+    hammer_rows = config.hammer_rows if kind != "idle" else 0
     simulation = sim.probe(
         harness,
         out_dir,
@@ -174,6 +192,7 @@ def run_trial(
         config.probe_rows,
         config.stride,
         dict(case.overrides),
+        OVERLAP_PROBE_BANK if kind == OVERLAP else 0,
     )
     record: Dict[str, Any] = {
         "schema": results.SCHEMA_VERSION,
@@ -187,6 +206,7 @@ def run_trial(
             "accesses": config.accesses,
             "probe_rows": config.probe_rows,
             "hammer_rows": hammer_rows,
+            "probe_bank": OVERLAP_PROBE_BANK if kind == OVERLAP else 0,
             "stride": config.stride,
             "overrides": dict(case.overrides),
         },
@@ -222,7 +242,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "--config", required=True, help="config name or YAML path"
     )
     parser.add_argument("--defense", required=True)
-    parser.add_argument("--case", required=True, choices=CASES)
+    parser.add_argument("--case", required=True, choices=(*CASES, OVERLAP))
     parser.add_argument("--batch", default=None)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)

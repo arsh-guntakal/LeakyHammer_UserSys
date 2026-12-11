@@ -39,3 +39,14 @@ python -m leakyhammer.experiments.idle_vs_hammered.plot --config default
 
 One trial: `main --config default --defense tprac --case hammered`. Results go
 to `results/idle_vs_hammered/<batch>/`.
+
+## DREAM-R's two hammered cases
+
+A DRFMsb stalls the banks of one bank index, one in each bank group, so a probe
+only feels the hammer's DRFMsbs when it shares the hammer's bank index. The
+`all_defenses` config therefore probes DREAM-R three times: idle, hammered with
+a probe in another bank index ("disjoint", bank 0 against the hammer's bank 3)
+and hammered with the probe in the hammer's index ("overlap", `probe_bank` 3).
+An attacker does not choose this: it depends on how the physical addresses it
+is given map to banks. The other defenses stall a whole rank or channel, so
+they have one hammered case.

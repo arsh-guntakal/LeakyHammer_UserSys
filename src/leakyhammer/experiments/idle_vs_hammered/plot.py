@@ -24,15 +24,13 @@ import pandas as pd
 from leakyhammer import results
 from leakyhammer.experiments.fidelity.plot import TIMELINE_RC
 from leakyhammer.experiments.idle_vs_hammered.main import (
-    CASES,
     EXPERIMENT,
+    OVERLAP,
+    Case,
     ProbeConfig,
     load_config,
     trial_name,
 )
-
-PANEL_INCHES = 0.6
-"""Height of one subplot, in inches."""
 
 SLOW_NS = 300
 """Latency above which an access counts as stalled: a normal access takes
@@ -55,7 +53,7 @@ def load_records(config: ProbeConfig, batch: Path) -> Dict[str, Dict[str, Any]]:
     """
     records = {}
     for case in config.defenses:
-        for kind in CASES:
+        for kind in case.kinds:
             name = trial_name(case.name, kind)
             record = results.load_record(batch / name)
             if record is None:
@@ -72,7 +70,7 @@ def summary_table(
     """Returns one row per trace: its typical and slow accesses and counters."""
     rows = []
     for case in config.defenses:
-        for kind in CASES:
+        for kind in case.kinds:
             record = records[trial_name(case.name, kind)]
             latencies: List[int] = record["latencies"]
             slow = [v for v in latencies if v > SLOW_NS]
@@ -94,6 +92,13 @@ def summary_table(
     return pd.DataFrame(rows)
 
 
+def _kind_label(case: Case, kind: str) -> str:
+    """Returns how a panel names its situation, e.g. "hammered, overlap"."""
+    if kind == "idle" or not case.overlap:
+        return kind
+    return "hammered, overlap" if kind == OVERLAP else "hammered, disjoint"
+
+
 def plot_traces(
     config: ProbeConfig,
     records: Dict[str, Dict[str, Any]],
@@ -102,11 +107,11 @@ def plot_traces(
     """Draws every trace as latency against access index, one subplot each."""
     top = max(max(r["latencies"]) for r in records.values())
     step = 2000 if top < 5000 else 4000
-    panels_total = len(config.defenses) * len(CASES)
-    height = PANEL_INCHES * panels_total + 0.6
+    panels_total = sum(len(c.kinds) for c in config.defenses)
+    height = config.panel_inches * panels_total + 0.6
     with plt.rc_context(TIMELINE_RC):
         fig, axes = plt.subplots(
-            len(config.defenses) * len(CASES),
+            panels_total,
             1,
             figsize=(3.8, height),
             sharex=True,
@@ -114,7 +119,7 @@ def plot_traces(
         )
         panels = iter(axes)
         for case in config.defenses:
-            for kind in CASES:
+            for kind in case.kinds:
                 ax = next(panels)
                 latencies = records[trial_name(case.name, kind)]["latencies"]
                 ax.plot(latencies, color="#1f3a5f", linewidth=0.5)
@@ -127,7 +132,7 @@ def plot_traces(
                 ax.text(
                     0.012,
                     0.97,
-                    f"{case.label} ({kind})",
+                    f"{case.label} ({_kind_label(case, kind)})",
                     transform=ax.transAxes,
                     va="top",
                 )

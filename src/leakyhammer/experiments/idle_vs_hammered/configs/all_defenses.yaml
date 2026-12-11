@@ -7,6 +7,11 @@
 # activations a bank sees in an epoch (1.365 M) divided by 170 tracker entries
 # and four table entries per tracker entry. 6,000 accesses is about 0.8 ms; the
 # probe cycles through 128 rows, so none of them nears a threshold on its own.
+# DREAM-R is also probed from the hammer's own bank index (overlap), since its
+# DRFMsb stalls only the banks of one index. The figure is for investigation:
+# its panels are twice as tall as the paper's.
+figure: all-defenses
+panel_inches: 1.2
 accesses: 6000
 probe_rows: 128
 hammer_rows: 2
@@ -20,6 +25,7 @@ defenses:
       TPRAC.tb_rfm_window_ns: 6070
   - name: dream_r
     label: DREAM-R
+    overlap: true
   - name: dream
     label: DREAM-C
     overrides:
@@ -37,4 +43,3 @@ defenses:
       SRS.swap_threshold: 170
       SRS.num_hrt_entries: 8032
       SRS.num_rit_entries: 32128
-figure: all-defenses

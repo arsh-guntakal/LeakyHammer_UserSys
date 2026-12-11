@@ -22,6 +22,7 @@ def _config(accesses: int = 50) -> ivh.ProbeConfig:
         _TRACKED.stride,
         _TRACKED.defenses,
         _TRACKED.figure,
+        _TRACKED.panel_inches,
     )
 
 
@@ -91,6 +92,49 @@ def test_hammered_and_idle_trials_differ_only_in_the_hammer(
     assert "--num-cpu=2" in commands["hammered"]
     assert "0 50 128 2" in commands["idle"]
     assert "2 50 128 2" in commands["hammered"]
+
+
+@pytest.mark.unit
+def test_an_overlap_trial_moves_the_probe_to_the_hammers_bank_index(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a defense with "overlap" gets the third case, probed from bank 3."""
+    config = ivh.load_config("all_defenses")
+    by_name = {c.name: c for c in config.defenses}
+    assert by_name["dream_r"].kinds == ("idle", "hammered", "hammered_overlap")
+    assert by_name["prac"].kinds == ("idle", "hammered")
+    commands = {}
+    for kind in by_name["dream_r"].kinds:
+        seen: Dict[str, Any] = {}
+        monkeypatch.setattr(
+            sim.Simulation, "run", _fake_run(_probe_log(), seen)
+        )
+        record = ivh.run_trial(
+            _config(),
+            by_name["dream_r"],
+            kind,
+            results.batch_dir("idle_vs_hammered", "o"),
+        )
+        assert record["status"] == "ok", record["error"]
+        commands[kind] = " ".join(seen["command"])
+    # The other cases add no argument, so their guest command is unchanged.
+    assert commands["hammered"].endswith("2 50 128 2")
+    assert commands["hammered_overlap"].endswith("2 50 128 2 3")
+    assert record["params"]["probe_bank"] == 3
+
+
+@pytest.mark.unit
+def test_panels_name_disjoint_and_overlap_only_where_both_exist() -> None:
+    """The figure says "disjoint" only for a defense that also has "overlap"."""
+    config = ivh.load_config("all_defenses")
+    by_name = {c.name: c for c in config.defenses}
+    assert ivhplot._kind_label(by_name["dream_r"], "hammered") == (
+        "hammered, disjoint"
+    )
+    assert ivhplot._kind_label(by_name["dream_r"], "hammered_overlap") == (
+        "hammered, overlap"
+    )
+    assert ivhplot._kind_label(by_name["prac"], "hammered") == "hammered"
 
 
 @pytest.mark.unit

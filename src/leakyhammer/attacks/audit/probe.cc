@@ -5,9 +5,15 @@
 // bank, or, with zero rows, starts and does nothing, so the two runs have the
 // same threads and memory layout. gem5 needs two CPUs.
 //
+// The hammer is in bank group 7, bank 3. The probe is in bank group 6, and by
+// default in bank 0, so the two share no DRFMsb (which covers one bank index in
+// every bank group). With the optional <probe_bank> 3 it shares the hammer's
+// bank index, so a defense whose mitigation stalls that index stalls the probe.
+//
 // Prints "[LAT] <ns>" per probe access, in order.
 //
 // Usage: audit_probe <hammer_rows> <probe_accesses> <probe_rows> <stride>
+//                    [<probe_bank>]
 #define __STDC_FORMAT_MACROS
 
 #include <inttypes.h>
@@ -59,6 +65,7 @@ int main(int argc, char *argv[]) {
     long accesses = std::atol(argv[2]);
     int probe_rows = std::atoi(argv[3]);
     int stride = std::atoi(argv[4]);
+    int probe_bank = argc > 5 ? std::atoi(argv[5]) : 0;
 
     // N_CH, N_RA, CH, RA, BG, BA, RO, CO
     HammerJob job;
@@ -68,7 +75,7 @@ int main(int argc, char *argv[]) {
         job.row_ptrs.push_back((char*) mmap_atk(alloc_size, target.to_physical()));
     }
     std::vector<char*> probe_ptrs;
-    target = DDR5_16Gb_x8(NUM_CHANNEL, NUM_RANKS, 0, 1, 6, 0, 0, 0);
+    target = DDR5_16Gb_x8(NUM_CHANNEL, NUM_RANKS, 0, 1, 6, probe_bank, 0, 0);
     for (int i = 0; i < probe_rows; i++) {
         target.row = PROBE_FIRST_ROW + i;
         probe_ptrs.push_back((char*) mmap_atk(alloc_size, target.to_physical()));
