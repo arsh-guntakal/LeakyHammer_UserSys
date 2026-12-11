@@ -10,7 +10,7 @@ nothing, so both runs have the same threads and memory layout. Each defense is
 probed both ways.
 
 `plot.py` draws one subplot per (defense, case) on the same axes
-(`idle-vs-hammered.pdf`) and writes `summary.csv`: each trace's median latency,
+(`prac-tprac-idle-vs-hammered.pdf`) and writes `summary.csv`: each trace's median latency,
 its accesses above 300 ns, its longest access, and the plugin counters (alerts,
 periodic RFMs).
 

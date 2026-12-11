@@ -35,7 +35,7 @@ SLOW_NS = 300
 """Latency above which an access counts as stalled: a normal access takes
 about 130 ns, and the shortest stall (a periodic RFM) adds 350 ns."""
 
-FIGURE_FILE = "idle-vs-hammered.pdf"
+FIGURE_FILE = "prac-tprac-idle-vs-hammered.pdf"
 """Name of the figure written in the batch's "analysis" directory."""
 
 
