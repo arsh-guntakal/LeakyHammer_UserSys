@@ -70,7 +70,7 @@ def panel_label(config: TimelineConfig, name: str) -> str:
     if name == spec_trial_name(config):
         return f"{config.benchmark.rsplit('_', 1)[0]} (SPEC)"
     rows = next(r for r in config.rows if hammer_trial_name(r) == name)
-    return f"{rows} row{'s' if rows != 1 else ''} hammered"
+    return f"Hammer stressor ({rows} row{'s' if rows != 1 else ''})"
 
 
 def summary_table(
@@ -95,41 +95,55 @@ def plot_timelines(
     records: Dict[str, Dict[str, Any]],
     out_path: Path,
 ) -> None:
-    """Draws every run's highest count against time, one subplot each."""
+    """Draws every run's highest count against time, one subplot each.
+
+    The subplots share both axes, in the look of the other timeline figures.
+    The time axis stops where the shortest run does, so no subplot ends before
+    the right edge.
+    """
     names = trial_names(config)
-    top = max(max(r["peak"]) for r in records.values())
+    series = {name: series_ms(records[name]) for name in names}
+    end = min(times[-1] for times, _ in series.values())
+    top = max(
+        max(p for t, p in zip(*series[name]) if t <= end) for name in names
+    )
     with plt.rc_context(TIMELINE_RC):
         fig, axes = plt.subplots(
             len(names),
             1,
-            figsize=(3.5, 1.0 * len(names) + 0.6),
+            figsize=(3.5, 0.63 * len(names) + 0.9),
+            sharex=True,
             sharey=True,
-            gridspec_kw={"hspace": 0.6},
         )
         for ax, name in zip(axes, names):
-            times, peaks = series_ms(records[name])
-            ax.plot(times, peaks, color="#1f3a5f", linewidth=0.8)
-            ax.set_xlim(0, times[-1])
-            ax.set_ylim(0, top * 1.35)
+            times, peaks = series[name]
+            ax.plot(times, peaks, color="#1f3a5f", linewidth=1.0)
+            ax.set_xlim(0, end)
+            ax.set_ylim(0, top * 1.4)
             for side in ("top", "right"):
                 ax.spines[side].set_visible(False)
             ax.tick_params(width=0.6, length=2.5)
             ax.text(
                 0.012,
-                0.96,
+                0.94,
                 panel_label(config, name),
                 transform=ax.transAxes,
                 va="top",
             )
         axes[-1].set_xlabel("Time since the first activation (ms)")
+        fig.suptitle(
+            f"{config.defense.upper().replace('_', '-')} Timeline",
+            fontsize=10,
+            y=0.995,
+        )
         fig.text(
-            0.015,
+            0.02,
             0.5,
             "Highest activation count of any row",
             rotation=90,
             va="center",
         )
-        fig.subplots_adjust(left=0.2, right=0.97, top=0.99, bottom=0.1)
+        fig.subplots_adjust(left=0.17, right=0.98, top=0.93, bottom=0.14)
         fig.savefig(out_path)
         plt.close(fig)
 

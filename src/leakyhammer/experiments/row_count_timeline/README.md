@@ -11,7 +11,7 @@ forgotten at each refresh window, as the DRAM does.
 
 `plot.py` draws five subplots on one count axis (`dream-r-row-counts.pdf`):
 
-1. a SPEC program (mcf_r, its first 20M instructions: ordinary accesses);
+1. a SPEC program (mcf_r, its first 75M instructions: ordinary accesses);
 2. to 5. a hammer of 1, 2, 16 and 256 rows of one bank, from one thread, so the
    hammered rows are exactly those listed.
 
