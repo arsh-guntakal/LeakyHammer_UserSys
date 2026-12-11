@@ -17,3 +17,9 @@ mutants:
   - name: banks-share-counts
     old: "auto& counts = m_counts[bank];"
     new: "auto& counts = m_counts[0];"
+  - name: current-maximum-ignores-mitigation
+    old: "        if (it->second > 0) forget(it->second);"
+    new: "        if (false) forget(it->second);"
+  - name: current-maximum-ignores-reactivation
+    old: "      if (c > 1) forget(c - 1);"
+    new: "      if (false) forget(c - 1);"

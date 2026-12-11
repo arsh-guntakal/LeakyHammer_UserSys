@@ -562,6 +562,29 @@ def parse_probe_latencies(path: Union[str, Path]) -> List[int]:
     return latencies
 
 
+_MAXROW = re.compile(
+    r"\[Ramulator::DREAMR\] MAXROW clk=(\d+) cur=(\d+) peak=(\d+)"
+)
+
+
+def parse_max_row_trace(path: Union[str, Path]) -> List[Tuple[int, int, int]]:
+    """Returns the DREAM-R auditor's samples as (clock, current, peak) tuples.
+
+    "current" is the highest count any row has at the sample and "peak" the
+    highest it reached since the previous sample. Needs "audit_trace_ns".
+
+    Raises "ValueError" when the log has none.
+    """
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    samples = [
+        (int(clk), int(cur), int(peak))
+        for clk, cur, peak in _MAXROW.findall(text)
+    ]
+    if not samples:
+        raise ValueError(f"{path}: no row-count samples found")
+    return samples
+
+
 def parse_counter(path: Union[str, Path], name: str) -> int:
     """Returns a plugin counter printed at the end of a run.
 

@@ -31,9 +31,10 @@ MemorySystem:
           impl: DREAMR
           # PARA or MINT selects the rows that are sampled into the DAR.
           tracker: mint
-          # The Rowhammer threshold to tolerate. With ATM the paper uses
-          # p = 1/99 and W = 99 at 2000; the plugin derives both as trh/20 - 1.
-          trh: 2000
+          # The Rowhammer threshold to tolerate, the one PRAC and TPRAC are
+          # measured at. The paper's Table 4 has p = 1/99 and W = 99 at 2000;
+          # the plugin derives both as trh/20 - 1 (50 at 1024).
+          trh: 1024
           # PARA's 1/p and MINT's window W; -1 derives them from trh.
           para_p_inv: -1
           mint_window: -1
@@ -41,6 +42,10 @@ MemorySystem:
           atm_threshold: 20
           # MINT's rate-limit queue per bank; -1 picks the paper's size for W.
           rmaq_entries: -1
+          # The auditor's trace: print the highest row count every this many ns
+          # (0: never), and forget the counts every refresh window (0: never).
+          audit_trace_ns: 0
+          audit_window_ns: 0
           seed: 1
           debug: false
 

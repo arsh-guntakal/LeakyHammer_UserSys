@@ -30,7 +30,7 @@ that hammers one bank (`defenses.py`: `dream_r` borrows `attacks/rfm`).
 | Parameter | Paper | This repository |
 |---|---|---|
 | Tracker | PARA or MINT | `tracker` (default `mint`) |
-| TRH | 2000 for Table 4 | `trh: 2000`; PARA's p and MINT's W derive from it |
+| TRH | 2000 for Table 4 | `trh: 1024`, the threshold PRAC and TPRAC use; PARA's p and MINT's W derive from it (1/50 and 50). The paper's table has 2000, so the pairing at 1024 is the plugin's rule, not the paper's. |
 | ATM-TH | 20 | `atm_threshold: 20` |
 | RMAQ | 2, 3, 6 for W 25, 50, 100 | `rmaq_entries: -1` applies that rule |
 | Group | 8 banks with one bank index | 8 bank groups x index; 4 groups per rank |
@@ -58,6 +58,12 @@ each other, not at the same instant.
 | Workloads are SPEC and GAP traces on a DDR5-6000 model. | A single-bank hammer on DDR5-3200. | RLP is checked on a synthetic multi-bank stream, not the paper's workloads. |
 
 ## Does the defense hold? A worst-case hammer, audited
+
+The two tables below were measured at a tolerated threshold of 2000 (before the
+tracked configuration moved to 1024). At 1024 the highest count of any row over
+time is drawn by `row_count_timeline` (`dream-r-row-counts.pdf`): an ordinary
+program and hammers of 1, 2, 16 and 256 rows, all of which stay well below
+1,024.
 
 DREAM-R is probabilistic: PARA or MINT sample a row into the DAR and a delayed
 DRFMsb mitigates it, with ATM forcing the DRFMsb when the sampled row is activated

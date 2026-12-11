@@ -53,6 +53,12 @@ the DREAM-C work:
   (`tests/test_rh_audit.py`). `dream_r.cpp` is listed in
   `src/dram_controller/CMakeLists.txt`; `configs/rhsc/ramulator/dream_r.yaml` is its
   configuration.
+  The auditor's `current_max()` gives the highest count any row holds right now
+  (a histogram of counts, so it falls when that row is mitigated). `dream_r.cpp`
+  takes `audit_trace_ns` (print that highest count, as a `MAXROW` line, at that
+  interval) and `audit_window_ns` (forget the counts every refresh window); both
+  default to 0, which leaves results as they were. `dream_r.yaml` sets
+  `trh: 1024`.
 - `src/dram/impl/DDR5-VRR.cpp`: DRFMsb is a per-bank command (its same-bank
   prerequisite deadlocked the controller); see `docs/fidelity/dream-r.md`.
 
