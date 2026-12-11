@@ -70,7 +70,7 @@ def panel_label(config: TimelineConfig, name: str) -> str:
     if name == spec_trial_name(config):
         return f"{config.benchmark.rsplit('_', 1)[0]} (SPEC)"
     rows = next(r for r in config.rows if hammer_trial_name(r) == name)
-    return f"Hammer stressor ({rows} row{'s' if rows != 1 else ''})"
+    return f"RowHammer stressor ({rows} row{'s' if rows != 1 else ''})"
 
 
 def summary_table(
