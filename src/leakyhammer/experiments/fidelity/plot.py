@@ -395,10 +395,10 @@ def plot_tb_rfm_timeline(
         axes[0].annotate(
             "",
             xy=(stall + 0.6, 55),
-            xytext=(stall + 5, 55),
+            xytext=(stall + 13, 55),
             arrowprops=arrow,
         )
-        axes[0].text(stall + 5.4, 55, "Bank stalled", **label)
+        axes[0].text(stall + 13.5, 55, "Bank stalled", **label)
         drop = us(
             min(c for k, r, _, c in events if k == "RFM" and r == rows[1])
         )
@@ -410,17 +410,24 @@ def plot_tb_rfm_timeline(
             ha="left",
             va="center",
         )
+        # The ticks sit on two consecutive RFMs, so the span is one window.
         left, right = us(resets[4]), us(resets[5])
         axes[-1].annotate(
             "",
-            xy=(left, 60),
-            xytext=(right, 60),
-            arrowprops={**arrow, "arrowstyle": "<|-|>"},
+            xy=(left, 64),
+            xytext=(right, 64),
+            arrowprops={
+                "arrowstyle": "|-|,widthA=0.9,widthB=0.9",
+                "color": "black",
+                "linewidth": 0.7,
+                "shrinkA": 0,
+                "shrinkB": 0,
+            },
         )
         axes[-1].text(
             (left + right) / 2,
-            52,
-            f"{record['window_ns'] / 1000:g} \u00b5s",
+            58,
+            f"{record['window_ns']} nanoseconds",
             ha="center",
             va="top",
             bbox=label["bbox"],
