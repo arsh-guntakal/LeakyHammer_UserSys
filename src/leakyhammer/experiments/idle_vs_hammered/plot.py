@@ -31,12 +31,20 @@ from leakyhammer.experiments.idle_vs_hammered.main import (
     trial_name,
 )
 
+PANEL_INCHES = 0.6
+"""Height of one subplot, in inches."""
+
 SLOW_NS = 300
 """Latency above which an access counts as stalled: a normal access takes
 about 130 ns, and the shortest stall (a periodic RFM) adds 350 ns."""
 
-FIGURE_FILE = "prac-tprac-idle-vs-hammered.pdf"
-"""Name of the figure written in the batch's "analysis" directory."""
+MITIGATION_COUNTERS = (
+    "dream_r_num_drfm",
+    "dream_num_mitigation",
+    "rss_num_swaps",
+    "srs_num_swaps",
+)
+"""Counters of the defenses that mitigate on demand (DRFM rounds, swaps)."""
 
 
 def load_records(config: ProbeConfig, batch: Path) -> Dict[str, Dict[str, Any]]:
@@ -78,6 +86,9 @@ def summary_table(
                     "longest_ns": max(latencies),
                     "alerts": counters.get("prac_num_recovery", 0),
                     "periodic_rfms": counters.get("tprac_num_tb_rfm", 0),
+                    "mitigations": sum(
+                        counters.get(name, 0) for name in MITIGATION_COUNTERS
+                    ),
                 }
             )
     return pd.DataFrame(rows)
@@ -90,11 +101,14 @@ def plot_traces(
 ) -> None:
     """Draws every trace as latency against access index, one subplot each."""
     top = max(max(r["latencies"]) for r in records.values())
+    step = 2000 if top < 5000 else 4000
+    panels_total = len(config.defenses) * len(CASES)
+    height = PANEL_INCHES * panels_total + 0.6
     with plt.rc_context(TIMELINE_RC):
         fig, axes = plt.subplots(
             len(config.defenses) * len(CASES),
             1,
-            figsize=(3.8, 0.78 * len(config.defenses) * len(CASES) + 0.6),
+            figsize=(3.8, height),
             sharex=True,
             sharey=True,
         )
@@ -106,7 +120,7 @@ def plot_traces(
                 ax.plot(latencies, color="#1f3a5f", linewidth=0.5)
                 ax.set_xlim(0, len(latencies))
                 ax.set_ylim(0, top * 1.35)
-                ax.set_yticks([0, 1000, 2000])
+                ax.set_yticks([0, step, 2 * step])
                 for side in ("top", "right"):
                     ax.spines[side].set_visible(False)
                 ax.tick_params(width=0.6, length=2.5)
@@ -119,7 +133,9 @@ def plot_traces(
                 )
         axes[-1].set_xlabel("Memory access index")
         fig.text(0.015, 0.5, "Access latency (ns)", rotation=90, va="center")
-        fig.subplots_adjust(left=0.17, right=0.94, top=0.99, bottom=0.12)
+        fig.subplots_adjust(
+            left=0.17, right=0.94, top=0.99, bottom=0.45 / height
+        )
         fig.savefig(out_path)
         plt.close(fig)
 
@@ -141,7 +157,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     table = summary_table(config, records)
     table.to_csv(out / "summary.csv", index=False)
     print(table.to_string(index=False))
-    plot_traces(config, records, out / FIGURE_FILE)
+    plot_traces(config, records, out / f"{config.figure}-idle-vs-hammered.pdf")
     print(f"wrote {out}")
     return 0
 

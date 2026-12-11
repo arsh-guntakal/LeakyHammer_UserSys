@@ -21,6 +21,7 @@ def _config(accesses: int = 50) -> ivh.ProbeConfig:
         _TRACKED.hammer_rows,
         _TRACKED.stride,
         _TRACKED.defenses,
+        _TRACKED.figure,
     )
 
 
@@ -107,6 +108,36 @@ def test_the_window_override_reaches_the_tprac_run(
 
 
 @pytest.mark.unit
+def test_every_defense_has_its_thresholds_for_a_rowhammer_threshold_of_1024(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each of the six defenses' parameters reach the config its run uses."""
+    config = ivh.load_config("all_defenses")
+    assert [c.label for c in config.defenses] == [
+        "PRAC",
+        "TPRAC",
+        "DREAM-R",
+        "DREAM-C",
+        "RRS",
+        "SRS",
+    ]
+    monkeypatch.setattr(sim.Simulation, "run", _fake_run(_probe_log()))
+    batch = results.batch_dir("idle_vs_hammered", "a")
+    wanted = {
+        "dream": ["threshold: 512", "vertical_sharing: 8"],
+        "rrs": ["rss_threshold: 170", "num_hrt_entries: 8032"],
+        "srs": ["swap_threshold: 170", "num_rit_entries: 32128"],
+    }
+    for case in config.defenses:
+        ivh.run_trial(config, case, "idle", batch)
+        for text in wanted.get(case.name, []):
+            written = (
+                batch / f"{case.name}_idle" / "ramulator.yaml"
+            ).read_text(encoding="utf-8")
+            assert text in written
+
+
+@pytest.mark.unit
 def test_counters_are_stored_when_the_log_has_them(
     results_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -166,7 +197,9 @@ def test_table_and_figure_are_drawn_from_four_traces(
         ("TPRAC", "idle"): 0,
         ("TPRAC", "hammered"): 0,
     }
-    assert (batch / "analysis" / ivhplot.FIGURE_FILE).stat().st_size > 0
+    assert (
+        batch / "analysis" / "prac-tprac-idle-vs-hammered.pdf"
+    ).stat().st_size > 0
 
 
 @pytest.mark.unit

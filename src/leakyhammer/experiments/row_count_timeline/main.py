@@ -1,6 +1,6 @@
 """One trial: the highest row count over time, for a program or a hammer.
 
-The DREAM-R plugin's auditor counts every row's activations since the row was
+A DREAM plugin's auditor counts every row's activations since the row was
 last mitigated, independently of the tracker, and prints the highest of them
 at a fixed interval. A trial runs one workload, a SPEC program or a hammer of
 N rows from one thread, and stores that series. Also defines the config
@@ -38,11 +38,14 @@ _CONFIG_KEYS = {
     "window_ns",
 }
 
+_OPTIONAL_KEYS = {"label", "overrides"}
+
 TCK_NS = 0.625
 """DDR5-3200AN's clock period, in ns."""
 
-PLUGIN = "DREAMR"
-"""The plugin whose auditor is read."""
+WINDOW_PLUGIN = "DREAMR"
+"""The plugin that forgets counts at "window_ns"; the others forget at their
+own reset period."""
 
 
 @dataclass(frozen=True)
@@ -56,7 +59,11 @@ class TimelineConfig:
       trial per entry.
     - accesses, stride: the hammer's accesses and row stride.
     - trace_ns (int): the interval of the auditor's samples.
-    - window_ns (int): the refresh window the auditor forgets counts at.
+    - window_ns (int): the refresh window the auditor forgets counts at (read
+      by DREAM-R; DREAM-C forgets at its own "reset_period_ns").
+    - label (str): the defense's name in the figure.
+    - overrides (tuple[tuple[str, Any], ...]): the plugin's parameters to
+      change (the threshold, the vertical sharing), as sorted pairs.
     """
 
     name: str
@@ -68,17 +75,22 @@ class TimelineConfig:
     stride: int
     trace_ns: int
     window_ns: int
+    label: str
+    overrides: Tuple[Tuple[str, Any], ...]
 
 
 def load_config(config: Union[str, Path]) -> TimelineConfig:
     """Loads a config by name (from "configs/") or by file path."""
-    name, raw = load_yaml_config(config, CONFIG_DIR, _CONFIG_KEYS)
+    name, raw = load_yaml_config(
+        config, CONFIG_DIR, _CONFIG_KEYS | _OPTIONAL_KEYS
+    )
     missing = sorted(_CONFIG_KEYS - set(raw))
     if missing:
         raise ValueError(f"{name}: missing key(s) {missing}")
     if not raw["rows"]:
         raise ValueError(f"{name}: 'rows' must list at least one entry")
     defenses.get_defense(raw["defense"])
+    default_label = str(raw["defense"]).upper().replace("_", "-")
     return TimelineConfig(
         name,
         str(raw["defense"]),
@@ -89,6 +101,8 @@ def load_config(config: Union[str, Path]) -> TimelineConfig:
         int(raw["stride"]),
         int(raw["trace_ns"]),
         int(raw["window_ns"]),
+        str(raw.get("label", default_label)),
+        tuple(sorted((raw.get("overrides") or {}).items())),
     )
 
 
@@ -111,10 +125,12 @@ def trial_names(config: TimelineConfig) -> List[str]:
 
 def _overrides(config: TimelineConfig) -> Dict[str, Any]:
     """Returns the plugin parameters that make the auditor print a series."""
-    return {
-        f"{PLUGIN}.audit_trace_ns": config.trace_ns,
-        f"{PLUGIN}.audit_window_ns": config.window_ns,
-    }
+    plugin = defenses.get_defense(config.defense).plugin_impl
+    values: Dict[str, Any] = dict(config.overrides)
+    values["audit_trace_ns"] = config.trace_ns
+    if plugin == WINDOW_PLUGIN:
+        values["audit_window_ns"] = config.window_ns
+    return {f"{plugin}.{key}": value for key, value in values.items()}
 
 
 def _finish(

@@ -4,7 +4,7 @@ How many activations does the most-activated row of DRAM have, over time?
 
 A defense's plugin keeps an auditor (`rh_audit.h`) that counts every row's
 activations since the row was last mitigated, independently of the defense's own
-bookkeeping. With `audit_trace_ns` the DREAM-R plugin prints the highest of those
+bookkeeping. With `audit_trace_ns` a DREAM plugin prints the highest of those
 counts at a fixed interval (and the highest reached since the previous sample,
 so a spike between samples is not lost); with `audit_window_ns` the counts are
 forgotten at each refresh window, as the DRAM does.
@@ -33,4 +33,4 @@ python -m leakyhammer.experiments.row_count_timeline.plot --config dream_r
 
 One trial: `main --config dream_r --trial hammer_rows2`. Results go to
 `results/row_count_timeline/<batch>/`. The config's `defense` names the defense
-whose auditor is read; only DREAM-R prints the series so far.
+whose auditor is read; DREAM-R (`dream_r`) and DREAM-C (`dream_c`, threshold 512, vertical sharing 8) print the series. The config's `overrides` set plugin parameters.

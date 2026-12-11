@@ -37,7 +37,16 @@ _CONFIG_KEYS = {
     "defenses",
 }
 
-COUNTERS = ("prac_num_recovery", "tprac_num_tb_rfm")
+_OPTIONAL_KEYS = {"figure"}
+
+COUNTERS = (
+    "prac_num_recovery",
+    "tprac_num_tb_rfm",
+    "dream_r_num_drfm",
+    "dream_num_mitigation",
+    "rss_num_swaps",
+    "srs_num_swaps",
+)
 """Plugin counters stored with a trial when its log has them."""
 
 
@@ -66,6 +75,7 @@ class ProbeConfig:
     - hammer_rows (int): rows the hammer thread cycles through when hammering.
     - stride (int): row distance between hammered rows.
     - defenses (tuple[Case, ...]): defenses to probe, in figure order.
+    - figure (str): the figure's file stem, before "-idle-vs-hammered".
     """
 
     name: str
@@ -74,11 +84,14 @@ class ProbeConfig:
     hammer_rows: int
     stride: int
     defenses: Tuple[Case, ...]
+    figure: str
 
 
 def load_config(config: Union[str, Path]) -> ProbeConfig:
     """Loads a config by name (from "configs/") or by file path."""
-    name, raw = load_yaml_config(config, CONFIG_DIR, _CONFIG_KEYS)
+    name, raw = load_yaml_config(
+        config, CONFIG_DIR, _CONFIG_KEYS | _OPTIONAL_KEYS
+    )
     cases = tuple(
         Case(
             str(d["name"]),
@@ -96,6 +109,12 @@ def load_config(config: Union[str, Path]) -> ProbeConfig:
         int(raw["hammer_rows"]),
         int(raw["stride"]),
         cases,
+        str(
+            raw.get(
+                "figure",
+                "-".join(c.label.lower().replace(" ", "-") for c in cases),
+            )
+        ),
     )
 
 

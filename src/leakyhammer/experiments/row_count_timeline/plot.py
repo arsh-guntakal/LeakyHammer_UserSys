@@ -132,7 +132,7 @@ def plot_timelines(
             )
         axes[-1].set_xlabel("Time since the first activation (ms)")
         fig.suptitle(
-            f"{config.defense.upper().replace('_', '-')} Timeline",
+            f"{config.label} Timeline",
             fontsize=10,
             y=0.995,
         )
@@ -165,7 +165,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     table = summary_table(config, records)
     table.to_csv(out / "summary.csv", index=False)
     print(table.to_string(index=False))
-    plot_timelines(config, records, out / f"{config.defense}-row-counts.pdf")
+    plot_timelines(
+        config,
+        records,
+        out / f"{config.label.lower().replace('-', '_')}-row-counts.pdf",
+    )
     print(f"wrote {out}")
     return 0
 

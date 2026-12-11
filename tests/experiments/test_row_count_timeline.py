@@ -77,6 +77,26 @@ def test_a_hammer_trial_turns_the_trace_on_and_hammers_from_one_thread(
 
 
 @pytest.mark.unit
+def test_the_dream_c_trace_is_read_and_its_threshold_is_overridden(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """DREAM-C's plugin prints its own tag; the config sets 512 and 8."""
+    config = rct.load_config("dream_c")
+    log = tmp_path / "sim.log"
+    log.write_text("[Ramulator::DREAM] MAXROW clk=8000 cur=2 peak=9\n")
+    assert metrics.parse_max_row_trace(log) == [(8000, 2, 9)]
+    monkeypatch.setattr(sim.Simulation, "run", _fake_run(_log()))
+    batch = results.batch_dir("row_count_timeline", "c")
+    record = rct.run_hammer(config, 2, batch)
+    assert record["status"] == "ok", record["error"]
+    text = (batch / "hammer_rows2" / "ramulator.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert "threshold: 512" in text and "vertical_sharing: 8" in text
+    assert "audit_trace_ns" in text and "audit_window_ns" not in text
+
+
+@pytest.mark.unit
 def test_a_spec_trial_runs_from_a_private_copy_of_the_staged_program(
     results_root: Path,
     monkeypatch: pytest.MonkeyPatch,

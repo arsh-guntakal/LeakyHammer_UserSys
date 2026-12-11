@@ -1,0 +1,40 @@
+# Every defense, probed with nothing hammered and with two rows hammered, at a
+# RowHammer threshold of 1,024. PRAC backs off at 995 and TPRAC's window is the
+# paper's 6,070 ns for that threshold. DREAM-R derives its window of 50 from the
+# threshold. DREAM-C counts to half the threshold (512) with vertical sharing 8
+# (the paper's pairing for the largest threshold it studies). RRS and SRS swap
+# at T_RH / 6 = 170 activations, with tables sized by the paper's rule: the most
+# activations a bank sees in an epoch (1.365 M) divided by 170 tracker entries
+# and four table entries per tracker entry. 6,000 accesses is about 0.8 ms; the
+# probe cycles through 128 rows, so none of them nears a threshold on its own.
+accesses: 6000
+probe_rows: 128
+hammer_rows: 2
+stride: 2
+defenses:
+  - name: prac
+    label: PRAC
+  - name: tprac
+    label: TPRAC
+    overrides:
+      TPRAC.tb_rfm_window_ns: 6070
+  - name: dream_r
+    label: DREAM-R
+  - name: dream
+    label: DREAM-C
+    overrides:
+      DREAM.threshold: 512
+      DREAM.vertical_sharing: 8
+  - name: rrs
+    label: RRS
+    overrides:
+      RRS.rss_threshold: 170
+      RRS.num_hrt_entries: 8032
+      RRS.num_rit_entries: 32128
+  - name: srs
+    label: SRS
+    overrides:
+      SRS.swap_threshold: 170
+      SRS.num_hrt_entries: 8032
+      SRS.num_rit_entries: 32128
+figure: all-defenses

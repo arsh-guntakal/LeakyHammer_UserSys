@@ -55,6 +55,9 @@ MemorySystem:
           seed: 42
           # Back-compat alias: sanity-checked against 32 * vertical_sharing.
           gang_size: 32
+          # The auditor's trace: print the highest row count every this many
+          # ns (0: never).
+          audit_trace_ns: 0
           debug: false
 
 

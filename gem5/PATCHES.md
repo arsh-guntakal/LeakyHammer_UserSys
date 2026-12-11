@@ -43,6 +43,8 @@ the DREAM-C work:
   (listed in `src/dram_controller/CMakeLists.txt`), an adapter over
   `dream_tracker.h`, which holds the counting logic without simulator types so
   that `tests/test_dream_tracker.py` can drive it.
+  Its parameter `audit_trace_ns` (default 0, which changes nothing) prints the
+  auditor's highest per-row count as a `MAXROW` line at that interval.
 - `src/dram/impl/DDR5-VRR.cpp`: the `RFM: DRFM_sample_ns` parameter (default 0)
   adds the time of DREAM-C's 32 ACT and Pre+S commands to a DRFMab, so a round
   blocks the rank for 411 ns as in the paper. See `docs/dream-c.md` for why the
