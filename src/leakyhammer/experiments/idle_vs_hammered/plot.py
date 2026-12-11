@@ -94,7 +94,7 @@ def plot_traces(
         fig, axes = plt.subplots(
             len(config.defenses) * len(CASES),
             1,
-            figsize=(3.5, 0.78 * len(config.defenses) * len(CASES) + 0.9),
+            figsize=(3.8, 0.78 * len(config.defenses) * len(CASES) + 0.6),
             sharex=True,
             sharey=True,
         )
@@ -113,14 +113,13 @@ def plot_traces(
                 ax.text(
                     0.012,
                     0.97,
-                    f"{case.label}, {kind}",
+                    f"{case.label} ({kind})",
                     transform=ax.transAxes,
                     va="top",
                 )
         axes[-1].set_xlabel("Memory access index")
-        fig.suptitle("Probe Latency, Idle and Hammered", fontsize=10, y=0.995)
         fig.text(0.015, 0.5, "Access latency (ns)", rotation=90, va="center")
-        fig.subplots_adjust(left=0.17, right=0.98, top=0.93, bottom=0.1)
+        fig.subplots_adjust(left=0.17, right=0.94, top=0.99, bottom=0.12)
         fig.savefig(out_path)
         plt.close(fig)
 

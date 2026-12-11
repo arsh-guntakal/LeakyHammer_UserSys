@@ -296,6 +296,22 @@ ZOOM_PAD_US = 0.7
 last back-off."""
 
 
+BREAK_KNOTS = ([0, 4, 988, 1004], [0, 0.18, 0.30, 1.0])
+"""Counter values and where they sit on the timeline's broken y-axis (as a
+fraction of its height): 0 to 4 and 988 to 1004 are drawn to scale, and the
+counts between them are squeezed into a notch."""
+
+
+def _break_forward(values: np.ndarray) -> np.ndarray:
+    """Maps counter values to positions on the broken y-axis."""
+    return np.interp(values, *BREAK_KNOTS)
+
+
+def _break_inverse(positions: np.ndarray) -> np.ndarray:
+    """Maps positions on the broken y-axis back to counter values."""
+    return np.interp(positions, BREAK_KNOTS[1], BREAK_KNOTS[0])
+
+
 def _alert_rows(record: Dict[str, Any]) -> List[int]:
     """Returns, per back-off, the row that raised the alert.
 
@@ -356,7 +372,6 @@ def plot_timeline(
         us(episodes[-1]["normal_clk"]) + ZOOM_PAD_US,
     )
     stall_spans = [(us(a), us(b)) for a, b in stalls]
-    ceiling = 1400
     with plt.rc_context(TIMELINE_RC):
         fig, axes = plt.subplots(
             len(rows),
@@ -379,8 +394,12 @@ def plot_timeline(
             for x in alerts[row]:
                 ax.axvline(x, color="#a61e1e", linewidth=2.0, linestyle="--")
             ax.set_xlim(*zoom)
-            ax.set_ylim(0, ceiling)
-            ax.set_yticks([0, config.threshold])
+            ax.set_yscale(
+                "function", functions=(_break_forward, _break_inverse)
+            )
+            ax.set_ylim(0, BREAK_KNOTS[0][-1])
+            ax.set_yticks([0, 990, config.threshold])
+            _draw_break(ax)
             for side in ("top", "right"):
                 ax.spines[side].set_visible(False)
             ax.tick_params(width=0.6, length=2.5)
@@ -392,6 +411,31 @@ def plot_timeline(
         fig.subplots_adjust(left=0.22, right=0.98, top=0.93, bottom=0.14)
         fig.savefig(out_path)
         plt.close(fig)
+
+
+def _draw_break(ax: plt.Axes) -> None:
+    """Marks the jump in the y-axis: a gap in the spine with two slashes."""
+    low, high = BREAK_KNOTS[1][1:3]
+    mid = (low + high) / 2
+    ax.plot(
+        [0, 0],
+        [low + 0.02, high - 0.02],
+        color="white",
+        linewidth=1.6,
+        transform=ax.transAxes,
+        clip_on=False,
+        zorder=5,
+    )
+    for y in (mid - 0.03, mid + 0.03):
+        ax.plot(
+            [-0.025, 0.025],
+            [y - 0.03, y + 0.03],
+            color="black",
+            linewidth=0.6,
+            transform=ax.transAxes,
+            clip_on=False,
+            zorder=6,
+        )
 
 
 def _annotate_timeline(
@@ -409,6 +453,8 @@ def _annotate_timeline(
     second row's reset an arrow to where its counter dropped.
     """
     arrow = {"arrowstyle": "-|>", "color": "black", "linewidth": 0.7}
+    # Heights are fractions of the axis, turned into counter values.
+    ALERT_Y, STALL_Y, REFRESH_Y = _break_inverse(np.array([0.86, 0.5, 0.52]))
     top, bottom = axes[0], axes[-1]
     for ax, row in ((top, rows[0]), (bottom, rows[-1])):
         for x in alerts[row]:
@@ -417,13 +463,13 @@ def _annotate_timeline(
             side = 1 if ax is top else -1
             ax.annotate(
                 "",
-                xy=(x + side * 0.05, 1200),
-                xytext=(x + side * 0.9, 1200),
+                xy=(x + side * 0.05, ALERT_Y),
+                xytext=(x + side * 0.9, ALERT_Y),
                 arrowprops=arrow,
             )
             ax.text(
                 x + side * 0.95,
-                1200,
+                ALERT_Y,
                 "Alert raised",
                 ha="left" if side > 0 else "right",
                 va="center",
@@ -431,11 +477,13 @@ def _annotate_timeline(
     for start, stop in stall_spans:
         top.annotate(
             "",
-            xy=(start, 520),
-            xytext=(stop, 520),
+            xy=(start, STALL_Y),
+            xytext=(stop, STALL_Y),
             arrowprops={**arrow, "arrowstyle": "<|-|>"},
         )
-        top.text((start + stop) / 2, 430, "Bank stalled", ha="center", va="top")
+        top.text(
+            (start + stop) / 2, STALL_Y, "Bank stalled", ha="center", va="top"
+        )
     row = rows[1]
     drop = us(
         min(
@@ -446,11 +494,13 @@ def _annotate_timeline(
     )
     axes[1].annotate(
         "",
-        xy=(drop + 0.03, 600),
-        xytext=(drop + 0.7, 600),
+        xy=(drop + 0.03, REFRESH_Y),
+        xytext=(drop + 0.7, REFRESH_Y),
         arrowprops=arrow,
     )
-    axes[1].text(drop + 0.75, 600, "Row refreshed", ha="left", va="center")
+    axes[1].text(
+        drop + 0.75, REFRESH_Y, "Row refreshed", ha="left", va="center"
+    )
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
