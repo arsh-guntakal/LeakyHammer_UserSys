@@ -44,8 +44,9 @@ variants:
   written and hashed into the record); unknown parameters are rejected.
 - Provided configs: `default` (the full 68-run matrix), `quick` (17 runs),
   `dream_threshold` (T_TH sweep, 80 runs), `rrs_threshold` (T_S sweep at a
-  fixed window, 96 runs), `rrs_threshold_scaled` (the same with the window
-  scaled to T_S, 96 runs).
+  fixed window, 112 runs), `rrs_threshold_scaled` (the same with the window
+  scaled to T_S, 112 runs), and the same pair for SRS, `srs_low_threshold`
+  and `srs_low_threshold_scaled`.
 - `txn_period_ns` changes the window per transmitted bit (and the noise
   generator's run time with it). It is part of the variant's name and is
   recorded in each result's `params`.
@@ -129,6 +130,11 @@ plugin's fixes put back reproduces them (0.4319 / 0.62 and 0.4257 / 0.74).
 Of the fixes, only the swap's size (half the bursts per swap) changes the
 channel (ablation in `docs/fidelity/rrs.md`). Note the noisy value moves with
 the guest path (0.281 default, 0.315 pinned), as for DREAM-C.
+
+The RRS values here and in the POC table were measured with RRS's earlier
+64 ms epoch and the tracker and table sized for it. The 32 ms epoch and halved
+sizes of 2026-12-11 should not move them, since these runs end before 32 ms
+and never fill the tracker, but they have not been re-measured.
 
 If a change moves a *pinned* value, something that should not matter to the
 measurement changed; if only a *default* value moves, check the guest strings

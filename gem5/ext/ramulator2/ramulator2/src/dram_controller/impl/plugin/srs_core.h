@@ -70,6 +70,7 @@ class SrsCore {
       int  count = 0;   // the row's tracker count after this activation; 0 if untracked
       int  spill = 0;   // the bank's spillover counter
       bool triggered = false;
+      int  eager = 0;   // place-backs made to free room for this swap
       std::vector<Swap> swaps;
       std::vector<Change> changes;
     };
@@ -137,6 +138,7 @@ class SrsCore {
         if (!place_back_one(bank, res)) {
           throw std::runtime_error("SrsCore: the table holds only locked entries");
         }
+        res.eager++;
       }
       int partner = random_row(bank, row);
       swap_physical(bank, row, partner, false, res);

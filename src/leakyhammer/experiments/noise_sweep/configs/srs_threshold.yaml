@@ -1,10 +1,10 @@
-# SRS swap-threshold sweep, the same values and sizing rule as rrs_threshold
-# (1.365 M activations per epoch / threshold tracker entries, four table
+# SRS swap-threshold sweep at T_S 40 and 50, with rrs_threshold's sizing rule
+# (683 K activations, 32 ms / tRC, / threshold tracker entries, four table
 # entries per tracker entry). 32 simulations.
 patterns: ["0x00", "0x55", "0xAA", "0xFF"]
 msg_bytes: 100
 variants:
   - defense: srs
-    overrides: {swap_threshold: 40, num_hrt_entries: 34134, num_rit_entries: 136532}
+    overrides: {swap_threshold: 40, num_hrt_entries: 17067, num_rit_entries: 68268}
   - defense: srs
-    overrides: {swap_threshold: 50, num_hrt_entries: 27307, num_rit_entries: 109228}
+    overrides: {swap_threshold: 50, num_hrt_entries: 13654, num_rit_entries: 54616}

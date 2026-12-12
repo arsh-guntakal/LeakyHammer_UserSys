@@ -92,6 +92,7 @@ class SRS : public IControllerPlugin, public Implementation {
     size_t s_num_acts = 0;
     size_t s_num_swaps = 0;
     size_t s_num_placebacks = 0;
+    size_t s_num_eager_placebacks = 0;
     size_t s_num_lazy_calls = 0;
 
   public:
@@ -154,6 +155,8 @@ class SRS : public IControllerPlugin, public Implementation {
       register_stat(s_num_acts).name("srs_num_acts");
       register_stat(s_num_swaps).name("srs_num_swaps");
       register_stat(s_num_placebacks).name("srs_num_placebacks");
+      register_stat(s_num_eager_placebacks)
+          .name("srs_num_eager_placebacks");
       register_stat(s_num_lazy_calls).name("srs_num_lazy_calls");
 
       if (m_is_debug) {
@@ -242,6 +245,7 @@ class SRS : public IControllerPlugin, public Implementation {
     // Brings the address mapper's table to what the core now holds and sends
     // the data movement.
     void apply(const SrsCore::Result& res) {
+      s_num_eager_placebacks += res.eager;
       // The data movement first, then the table that now describes it.
       for (const auto& s : res.swaps) {
         (s.placeback ? s_num_placebacks : s_num_swaps)++;

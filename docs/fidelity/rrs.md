@@ -27,10 +27,10 @@ fidelity.
 
 | Parameter | Paper | This repository |
 |---|---|---|
-| T_S | T_RH / 6 = 800 for T_RH 4.8 K | 50 (T_RH 300) in `rrs.yaml`; 40 and 50 in the `rrs_threshold` sweep. Far below the paper; the attacker-favorable values the report uses. |
-| Tracker entries | W / T_S, W = 1.36 M activations per bank per epoch, so 1,700 | 27,307 at T_S 50 (the same rule); it was 1,700, which is the right size for T_S 800 only. The plugin warns at start-up when a configuration is smaller than the rule. |
-| Table entries | 4 x (W / T_S) = 6,800 at T_S 800 | 109,228 at T_S 50 (was 6,800). |
-| Epoch | 64 ms | 64 ms (`reset_period_ns`) |
+| T_S | T_RH / 6 = 800 for T_RH 4.8 K | 50 (T_RH 300) in `rrs.yaml`, far below the paper: the attacker-favorable value the report uses. The `rrs_threshold` sweeps run 40-800 and 170 (T_RH 1,024 / 6, the T_RH every defense is evaluated at). |
+| Tracker entries | W / T_S, W = 1.36 M activations per bank per epoch, so 1,700 | 13,654 at T_S 50: the same rule with W = 32 ms / tRC = 683 K, for this device's 32 ms epoch. It was 27,307 (the rule for a 64 ms epoch) until 2026-12-11, and 1,700 before that, which is the right size for T_S 800 only. The plugin warns at start-up when a configuration is smaller than the rule for its epoch. |
+| Table entries | 4 x (W / T_S) = 6,800 at T_S 800 | 54,616 at T_S 50 (109,228 for the 64 ms epoch until 2026-12-11; 6,800 before that). |
+| Epoch | 64 ms (DDR4 tREFW) | 32 ms (`reset_period_ns`), this DDR5 device's tREFW. It was 64 ms until 2026-12-11; results stored before then used 64 ms, which changes only runs longer than 32 ms. |
 | Row size, swap time | 8 KB (DDR4); a row transfer 365 ns (45 ns + 128 lines x 2.5 ns), a swap 1.46 us | 4 KB per sub-channel (DDR5; 64 bursts of 5 ns, the same 320 ns of data per row transfer); a swap measured at about 2.0 us, below |
 | Geometry | 16 banks, 128 K rows (DDR4) | 64 banks (32 per rank, 2 ranks), 64 K rows (DDR5 16 Gb x8) |
 | Random source | PRINCE-CTR (unpredictable) | `std::mt19937`, fixed seed 1337, so runs are reproducible |
@@ -79,7 +79,7 @@ where a burst is 16 columns wide).
 | The tuple <X,Y> becomes <X,A> and <Y,B> in a re-swap (Sec. 4.4). | The plugin swaps X with A and Y with B and installs those tuples. | The swaps move four rows (a 4-cycle), which a table of symmetric pairs describes only approximately; no data is modelled, so only which row a probe opens differs. |
 | A table or queue that is too small is a sizing error. | Several paths stop the run: the core throws when no row is left to swap with, the table overflows or no unlocked pair can be evicted, and the plugin throws when its priority queue cannot hold a swap (the address mapper's own table-full and no-unlocked-entry checks still call `exit(1)`). gem5 exits non-zero with the message in its log, so the trial is recorded as failed. | A configuration smaller than the rule above fails loudly. |
 | Hardware CAT structures, conflict-free by construction (Sec. 6). | Ideal associative tables (`unordered_map`). | The same behavior; the cost is not modelled. |
-| DDR4, 16 banks, 128 K rows. | DDR5, 64 banks, 64 K rows. | W stays about 1.36 M (tRC 46.9 ns). |
+| DDR4, 16 banks, 128 K rows. | DDR5, 64 banks, 64 K rows. | W in 64 ms stays about 1.36 M (tRC 46.9 ns), but DDR5 refreshes every 32 ms, so an epoch holds at most 683 K, and the tracker and table are sized for that. |
 
 ## A fix in the shared address mapper
 
@@ -128,7 +128,7 @@ threshold says).
 ## A long worst-case hammer: the latent-activation weakness
 
 `attacks/audit` hammers N rows of one bank for 900,000 accesses on two cores
-(about 270 ms, four epochs), with the paper-sized tables for T_S 50. **The
+(about 270 ms, four of the 64 ms epochs then used), with the paper-sized tables for T_S 50. **The
 audit program is not on this branch**: the PRAC, SRS and DREAM-R fidelity
 branches add it (`attacks/audit`, an `audit` entry in `defenses.py`), and the
 figures below were measured with it before this branch was reviewed. They were
@@ -198,8 +198,9 @@ swap to be read and written once per swap). All 10 are killed.
 ## Does the attack still work?
 
 The sweep below ran before the previous-epoch re-swap was corrected (last row
-of the deviations table); that path needs a second epoch, which a 64 ms epoch
-and a sub-millisecond message never reach, so its numbers do not change.
+of the deviations table); that path needs a second epoch, which these runs
+(16 to 26 ms long, against an epoch of 64 ms then and 32 ms now) never reach,
+so its numbers do not change.
 
 The noise sweep (`rrs_threshold`: four data patterns of 100 bytes; "noise" is
 the mean over three noise rates) with the plugin as it was and as it is now.

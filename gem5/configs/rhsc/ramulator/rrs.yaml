@@ -29,13 +29,16 @@ MemorySystem:
     plugins:
       - ControllerPlugin:
           impl: RRS
-          # Sized as the paper does for this threshold: the most activations a
-          # bank sees in an epoch (1.365 M) divided by rss_threshold, and four
-          # table entries (two tuples) per tracker entry.
-          num_hrt_entries: 27307
-          num_rit_entries: 109228
+          # Sized by the paper's rule for this threshold: the most activations
+          # a bank can see in an epoch (32 ms / tRC = 683 K) divided by
+          # rss_threshold, and four table entries (two tuples) per tracker
+          # entry.
+          num_hrt_entries: 13654
+          num_rit_entries: 54616
           rss_threshold: 50
-          reset_period_ns: 64000000  # tREFW; required by the RRS plugin
+          # The epoch: this DDR5 device's tREFW. Until 2026-12-11 it was 64 ms
+          # and the sizes above twice as large. Required by the RRS plugin.
+          reset_period_ns: 32000000
           debug: false
 
 

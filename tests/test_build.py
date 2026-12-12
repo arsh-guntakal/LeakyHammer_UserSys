@@ -9,26 +9,12 @@ from leakyhammer.defenses import DEFENSES
 
 @pytest.mark.unit
 def test_targets_cover_every_defense_role_plus_helpers() -> None:
-    """Every defense's roles, plus the noise/latency tools and the RRS spy pair.
-
-    The fingerprinting side channel adds two standalone programs (rrs_victim,
-    rrs_spy) that are not covert-channel roles of any defense, alongside the
-    mr_noise and mr_latency helpers.
-    """
+    """Every defense yields four programs, plus the noise and latency tools."""
     names = set(build.targets())
     for defense in DEFENSES.values():
         assert {f"{defense.name}_{role}" for role in defense.roles} <= names
-    helpers = {
-        "mr_noise",
-        "mr_latency",
-        "latency_histogram",
-        "rrs_victim",
-        "rrs_spy",
-    }
-    assert helpers <= names
-    assert len(names) == sum(len(d.roles) for d in DEFENSES.values()) + len(
-        helpers
-    )
+    assert {"mr_noise", "mr_latency", "latency_histogram"} <= names
+    assert len(names) == sum(len(d.roles) for d in DEFENSES.values()) + 3
 
 
 @pytest.mark.unit

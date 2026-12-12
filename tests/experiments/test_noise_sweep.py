@@ -363,44 +363,62 @@ def test_prerevert_rfm_decodes_alternating_bits_without_errors(
 
 
 @pytest.mark.unit
-def test_parse_swap_count_reads_the_plugin_stat(tmp_path: Path) -> None:
-    """The swap total comes from the plugin's 'rss_num_swaps' log line."""
+def test_parse_swap_triggers_reads_the_rrs_stats(tmp_path: Path) -> None:
+    """RRS's triggers are its 'rss_num_swaps' minus its 'rss_num_reswaps'."""
     log = tmp_path / "sim.log"
     log.write_text(
-        "rss_swap_acts: 10\nrss_num_swaps: 1262\nrss_num_unswaps: 0\n"
+        "rss_num_reswaps: 630\nrss_swap_acts: 10\n"
+        "rss_num_swaps: 1262\nrss_num_unswaps: 0\n"
     )
-    assert nsplot.parse_swap_count(log) == 1262
+    assert nsplot.parse_swap_triggers(log) == 632
 
 
 @pytest.mark.unit
-def test_parse_swap_count_missing_is_none(tmp_path: Path) -> None:
-    """A missing log or a log without the stat yields None, not an error."""
-    assert nsplot.parse_swap_count(tmp_path / "nope.log") is None
+@pytest.mark.regression
+def test_rrs_and_srs_triggers_match_for_the_same_activity(
+    tmp_path: Path,
+) -> None:
+    """The same number of threshold triggers gives the same count for both.
+
+    The table used to show the plugins' raw swap totals. RRS counts a reswap
+    (a row swapped earlier in the epoch triggering again, which moves both
+    rows of its pair) as two swaps, so for a sender that keeps hammering the
+    same rows RRS showed about twice SRS's swaps (1262 vs. 605 at T_S 50)
+    while both defenses had fired about as often (632 vs. 605 triggers).
+    These logs are the T_S 800 trials, where both fired 80 times.
+    """
+    rrs = tmp_path / "rrs.log"
+    rrs.write_text(
+        "rss_num_reswaps: 78\nrss_num_swaps: 158\nrss_num_unswaps: 0\n"
+    )
+    srs = tmp_path / "srs.log"
+    srs.write_text("srs_num_placebacks: 0\nsrs_num_swaps: 80\n")
+    assert nsplot.parse_swap_triggers(rrs) == 80
+    assert nsplot.parse_swap_triggers(srs) == 80
+
+
+@pytest.mark.unit
+def test_parse_swap_triggers_missing_is_none(tmp_path: Path) -> None:
+    """A missing log, or one without the stats it needs, yields None."""
+    assert nsplot.parse_swap_triggers(tmp_path / "nope.log") is None
     (tmp_path / "x.log").write_text("no swaps logged here\n")
-    assert nsplot.parse_swap_count(tmp_path / "x.log") is None
+    assert nsplot.parse_swap_triggers(tmp_path / "x.log") is None
+    # Without RRS's reswaps its triggers are unknown, not its swaps.
+    (tmp_path / "rrs.log").write_text("rss_num_swaps: 1262\n")
+    assert nsplot.parse_swap_triggers(tmp_path / "rrs.log") is None
 
 
 @pytest.mark.unit
-def test_threshold_caption_open_channel_judged_by_capacity() -> None:
-    """A high BER with non-trivial capacity is open, not closed (inversion)."""
-    rows = [
-        nsplot.ThresholdRow("40", 20.0, 1500.0, 0.27, 8.0, 2.0),
-        nsplot.ThresholdRow("100", 20.0, 900.0, 0.67, 3.9, 1.5),
-    ]
-    caption = nsplot.threshold_caption(rows)
-    assert "no threshold closes the channel" in caption
-    assert "fixed 20 µs window" in caption
-
-
-@pytest.mark.unit
-def test_threshold_caption_reports_a_closed_channel() -> None:
-    """A near-zero capacity row is reported as closing the channel."""
+def test_threshold_caption_states_thresholds_capacity_and_window() -> None:
+    """The caption gives the T_S range, the capacity range and the window."""
     rows = [
         nsplot.ThresholdRow("50", 20.0, 1262.0, 0.11, 23.6, 6.9),
         nsplot.ThresholdRow("800", 20.0, 40.0, 0.49, 0.2, None),
     ]
-    caption = nsplot.threshold_caption(rows)
-    assert "closes by T_S 800" in caption
+    caption = nsplot.threshold_caption(rows, "RRS")
+    assert caption == (
+        "RRS, T_S 50-800: baseline capacity 0.2-23.6 Kbps; fixed 20 µs window."
+    )
 
 
 @pytest.mark.unit
@@ -411,7 +429,9 @@ def test_threshold_table_figure_is_drawn(tmp_path: Path) -> None:
         nsplot.ThresholdRow("800", 20.0, 40.0, 0.44, 0.5, None),
     ]
     out = tmp_path / "t.pdf"
-    nsplot.plot_threshold_table(rows, out, nsplot.threshold_caption(rows))
+    nsplot.plot_threshold_table(
+        rows, out, "RRS", nsplot.threshold_caption(rows, "RRS")
+    )
     assert out.stat().st_size > 1000
 
 
@@ -426,8 +446,8 @@ def test_threshold_rows_label_by_swap_threshold(
             "patterns: ['0x55']\nmsg_bytes: 100\nnoise: false\n"
             "variants:\n"
             "  - defense: rrs\n"
-            "    overrides: {rss_threshold: 50, num_hrt_entries: 27307, "
-            "num_rit_entries: 109228}\n",
+            "    overrides: {rss_threshold: 50, num_hrt_entries: 13654, "
+            "num_rit_entries: 54616}\n",
         )
     )
     batch = results.batch_dir(ns.EXPERIMENT, "t")
@@ -503,24 +523,31 @@ def test_threshold_rows_sorted_by_threshold_with_their_windows(
     rows = nsplot.threshold_rows(config, batch)
     assert [r.threshold for r in rows] == ["100", "200"]
     assert [r.window_us for r in rows] == [40.0, 80.0]
-    caption = nsplot.threshold_caption(rows)
-    # The canned log is near-random, so both close; the lowest is named.
-    assert "closes by T_S 100" in caption
+    caption = nsplot.threshold_caption(rows, "RRS")
+    assert caption.startswith("RRS, T_S 100-200:")
     assert "window scaled with T_S (40-80 µs)" in caption
 
 
 @pytest.mark.unit
-def test_scaled_rrs_sweep_differs_from_the_fixed_one_only_in_window() -> None:
-    """rrs_threshold_scaled re-measures rrs_threshold with windows ∝ T_S.
+@pytest.mark.parametrize(
+    "fixed_name,key",
+    [
+        ("rrs_threshold", "rss_threshold"),
+        ("srs_low_threshold", "swap_threshold"),
+    ],
+)
+def test_scaled_sweep_differs_from_the_fixed_one_only_in_window(
+    fixed_name: str, key: str
+) -> None:
+    """A *_scaled sweep re-measures its fixed sweep with windows ∝ T_S.
 
     The comparison between the two sweeps is only valid if the window is the
-    one thing that changes, and the T_S-50 variant (the threshold the default
-    window was tuned at) keeps the default window.
+    one thing that changes; the T_S-50 variant keeps the default window.
     """
-    fixed = ns.load_config("rrs_threshold")
-    scaled = ns.load_config("rrs_threshold_scaled")
-    assert {v.overrides for v in fixed.variants} == {
-        v.overrides for v in scaled.variants
+    fixed = ns.load_config(fixed_name)
+    scaled = ns.load_config(f"{fixed_name}_scaled")
+    assert {(v.defense, v.overrides) for v in fixed.variants} == {
+        (v.defense, v.overrides) for v in scaled.variants
     }
     assert (fixed.patterns, fixed.msg_bytes) == (
         scaled.patterns,
@@ -528,11 +555,58 @@ def test_scaled_rrs_sweep_differs_from_the_fixed_one_only_in_window() -> None:
     )
     assert all(v.txn_period_ns is None for v in fixed.variants)
     per_threshold = {
-        v.window_ns / dict(v.overrides)["rss_threshold"]
-        for v in scaled.variants
+        v.window_ns / dict(v.overrides)[key] for v in scaled.variants
     }
     assert len(per_threshold) == 1
-    (at_50,) = [
-        v for v in scaled.variants if dict(v.overrides)["rss_threshold"] == 50
-    ]
-    assert at_50.window_ns == ns.get_defense("rrs").txn_period_ns
+    (at_50,) = [v for v in scaled.variants if dict(v.overrides)[key] == 50]
+    assert at_50.window_ns == at_50.spec.txn_period_ns
+
+
+@pytest.mark.unit
+def test_rrs_and_srs_threshold_sweeps_measure_the_same_points() -> None:
+    """The RRS and SRS sweeps use the same thresholds and table sizes."""
+
+    def points(name: str, key: str) -> set:
+        return {
+            tuple(
+                sorted(
+                    ("T_S" if k == key else k, val) for k, val in v.overrides
+                )
+            )
+            for v in ns.load_config(name).variants
+        }
+
+    assert points("rrs_threshold", "rss_threshold") == points(
+        "srs_low_threshold", "swap_threshold"
+    )
+
+
+@pytest.mark.unit
+def test_srs_swaps_and_threshold_label_the_table(
+    tmp_path: Path, results_root: Path, fake_gem5: Dict[str, int]
+) -> None:
+    """SRS rows are labelled by swap_threshold and titled SRS."""
+    config = ns.load_config(
+        _write(
+            tmp_path,
+            "patterns: ['0x55']\nnoise: false\nvariants:\n"
+            "  - {defense: srs_low, overrides: {swap_threshold: 100}}\n",
+        )
+    )
+    batch = results.batch_dir(ns.EXPERIMENT, "t")
+    for trial in ns.trials(config):
+        ns.run_trial(trial, batch)
+    rows = nsplot.threshold_rows(config, batch)
+    assert [r.threshold for r in rows] == ["100"]
+    name = nsplot.defense_name(config)
+    assert name == "SRS"
+    assert nsplot.threshold_caption(rows, name).startswith("SRS, T_S 100:")
+    assert nsplot.defense_name(ns.load_config("rrs_threshold")) == "RRS"
+
+
+@pytest.mark.unit
+def test_parse_swap_triggers_reads_the_srs_stat(tmp_path: Path) -> None:
+    """SRS's triggers are its 'srs_num_swaps', one row moved per trigger."""
+    log = tmp_path / "sim.log"
+    log.write_text("srs_swap_acts: 3\nsrs_num_swaps: 412\n")
+    assert nsplot.parse_swap_triggers(log) == 412

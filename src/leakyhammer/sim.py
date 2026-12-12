@@ -258,50 +258,6 @@ def transmission(
     )
 
 
-def fingerprint(
-    defense: Defense,
-    profile_levels: str,
-    trace_len: int,
-    out_dir: Path,
-    noise_rate: Optional[int] = None,
-    config_overrides: Optional[Mapping[str, Any]] = None,
-    dump_latency: bool = False,
-) -> Simulation:
-    """Returns a website-fingerprinting simulation: a victim and a spy.
-
-    - profile_levels: the victim's per-window intensity profile, one digit
-      per window (0 idle, 1 one swap, 2 sustained); its length is "trace_len".
-    - noise_rate: if given, a third process generates background memory
-      traffic at this many activations per window (a noisy "visit"); None
-      means a clean visit.
-    - dump_latency: if set, the spy also prints every probe's latency.
-    """
-    out_dir = Path(out_dir)
-    config = effective_config(defense, out_dir, config_overrides)
-    window = defense.txn_period_ns
-    victim = paths.ATTACK_BIN_DIR / f"{defense.name}_victim"
-    spy = paths.ATTACK_BIN_DIR / f"{defense.name}_spy"
-    programs: List[Path] = [victim, spy]
-    spy_args = f"{window} {trace_len}"
-    if dump_latency:
-        spy_args += " 1"
-    options = [f"{window} {trace_len} {profile_levels}", spy_args]
-    num_cpu = MSG_PROCESS_COUNT
-    if noise_rate is not None:
-        # Same generator the covert-channel noise runs use; see "transmission".
-        attack_period = window * trace_len * 1.5
-        programs.append(paths.ATTACK_BIN_DIR / "mr_noise")
-        options.append(f"{attack_period:.1f} {NOISE_ROW_IDX} {noise_rate}")
-        num_cpu = NOISE_PROCESS_COUNT
-    return Simulation(
-        _gem5_command(out_dir, num_cpu, config, programs, options),
-        out_dir,
-        config,
-        programs,
-        _cwd(),
-    )
-
-
 def poc(
     defense: Defense,
     out_dir: Path,

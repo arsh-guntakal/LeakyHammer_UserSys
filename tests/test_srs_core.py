@@ -260,6 +260,20 @@ def test_a_swap_with_no_room_first_places_back_an_unlocked_entry(
 
 
 @pytest.mark.integration
+def test_only_place_backs_that_make_room_for_a_swap_count_as_eager(
+    drive: Driver,
+) -> None:
+    """A place-back that frees room for a swap is eager; a lazy one is not."""
+    # Capacity 2 real entries (rit 4): one swap fills it.
+    first_epoch = [init(threshold=2, rit=4, rows=500, hrt=50), *hammer(10, 2)]
+    lazy = drive([*first_epoch, "epoch", "lazy"])
+    assert any(line[0] == "swap" and line[4] == "1" for line in lazy)
+    assert not any(line[0] == "eager" for line in lazy)
+    full = drive([*first_epoch, "epoch", *hammer(20, 2)])
+    assert [line for line in full if line[0] == "eager"] == [["eager", "1"]]
+
+
+@pytest.mark.integration
 def test_a_swap_with_no_room_and_nothing_unlocked_is_an_error(
     drive: Driver,
 ) -> None:

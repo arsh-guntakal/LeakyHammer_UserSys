@@ -52,7 +52,9 @@ report's conclusions as written; see the next section.
   ([fidelity/rrs.md](fidelity/rrs.md)), the plugin leaks about 23.6 Kbps at
   T_S=50 without noise and 6.9 Kbps with it, where the report's rows (kept above as
   the report's baseline) show under 1 Kbps. Putting the old swap size back reproduces
-  the report's rows (ablation in the same document).
+  the report's rows (ablation in the same document). These values predate
+  RRS's 32 ms epoch and halved tables (2026-12-11), which should not move them
+  (see `docs/experiments.md`).
 - **Units.** "Kbps" in the code is bits/s divided by 1024; the report's figures
   use 1000, so its 50 Kbps is about 48.8 here.
 

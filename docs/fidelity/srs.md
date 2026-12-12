@@ -17,7 +17,7 @@ numbers may differ slightly in the published version.
 | **Swap-only**: a row hit again is swapped with a new random row and the earlier swap is not undone; "RIT tuples have no fixed pairs", so the aggressor's original row is activated once, not once per round (Sec. 5). | `activate` makes one swap per trigger and never an unswap. | `test_a_row_hit_again_is_swapped_again_without_undoing_the_first`: one swap per trigger, none a place-back. In every simulator run most swaps move a row an earlier swap of the epoch had already moved (47 of 49 in the tracked run), with no undo (`test_a_row_hit_again_is_swapped_again_and_never_unswapped`). |
 | The table has a real half (a row to where it is) and a mirrored half (a place to the row there); a second swap of A, now at B, with C gives A at C, C at B, B at A (Fig. 9). | `SrsCore` keeps `real` and `mirror`; a swap trades the contents of two physical rows. | `test_the_papers_example_of_a_second_swap_makes_a_three_row_chain` checks exactly the paper's example; `test_the_table_stays_a_permutation_through_many_swaps` checks logical-to-physical and back is the identity for every row after hundreds of swaps. The replay checks that every table change the plugin makes equals the permutation the logged data movement produces. |
 | A lock bit is set on the entries a swap touches and cleared when the epoch ends; only previous-epoch (unlocked) entries are evicted (Sec. 5). | `Entry::lock`, `new_epoch()`. | `test_entries_a_swap_touches_are_locked_until_the_epoch_ends`; the replay flags a place-back of a row moved in the current epoch (`test_a_place_back_of_a_row_moved_this_epoch_is_reported`) and finds none. |
-| Eviction is lazy: periodically, one previous-epoch entry is put back, at a rate of the epoch divided by the number of entries (Sec. 6). | `lazy()`, called every `epoch / num_hrt_entries` (or `lazy_period_ns`); one unlocked entry per bank moves toward home. An eager place-back is the fallback when a swap finds no room. | `test_the_lazy_place_back_moves_one_previous_epoch_entry_per_bank_per_call`, `test_lazy_place_back_eventually_restores_every_row`, `test_a_swap_with_no_room_first_places_back_an_unlocked_entry`; in the short-epoch runs 95 and 180 place-backs happen, each on the lazy period and each of an unlocked row. |
+| Eviction is lazy: periodically, one previous-epoch entry is put back, at a rate of the epoch divided by the number of entries the previous epoch left (Sec. 6). | `lazy()`, called every `epoch / num_hrt_entries` (or `lazy_period_ns`), a fixed period (see Deviations); one unlocked entry per bank moves toward home. An eager place-back is the fallback when a swap finds no room; it can move the wrong row (see Deviations). | `test_the_lazy_place_back_moves_one_previous_epoch_entry_per_bank_per_call`, `test_lazy_place_back_eventually_restores_every_row`, `test_a_swap_with_no_room_first_places_back_an_unlocked_entry`; in the short-epoch runs 95 and 180 place-backs happen, each on the lazy period and each of an unlocked row. |
 | The tracker counts the row the program addressed, so a row keeps its count when it moves (the tracker and the table see the original address in parallel). | `activate()` translates the activated physical row back to its logical row and counts that; the swap acts on the physical row. | The replay counts the logical row from the permutation it rebuilds and finds no difference; the debug log carries both rows. |
 | The partner is a random row of the bank (the SRS paper says no more; RRS excludes rows the tracker or table holds, and this follows RRS). | `random_row`: in range, not the row, not tracked, not displaced. | `test_the_partner_is_never_the_row_itself_tracked_or_displaced`; the replay checks every logged partner. |
 | The tracker is reset every epoch (64 ms). | `m_clk % reset_period_clk`; the clock is a `long`. | 3 to 4 resets in the short-epoch runs, each on a multiple of the epoch. |
@@ -28,11 +28,11 @@ numbers may differ slightly in the published version.
 
 | Parameter | Paper | This repository |
 |---|---|---|
-| T_S | T_RH / 6 = 800 at T_RH 4,800 (Scale-SRS: T_RH / 3) | 50 in `srs.yaml`; 40 and 50 in the `srs_threshold` sweep (the values RRS runs at) |
-| Tracker entries | ACTmax / T_S = 1.36 M / 800 = 1,700 | 27,307 at T_S 50 (the same rule); the plugin warns when a config is smaller |
-| Table entries | the size of RRS's: four per tracker entry | 109,228 at T_S 50 |
-| Epoch | 64 ms (the tracker's counters use two 32 ms halves) | 64 ms |
-| Place-back period | epoch / entries (e.g. 64 ms / 1,700) | `lazy_period_ns: 0`, which is epoch / `num_hrt_entries` |
+| T_S | T_RH / 6 = 800 at T_RH 4,800 (Scale-SRS: T_RH / 3) | 50 in `srs.yaml`; 40 and 50 in the `srs_threshold` sweep, and 40-800 and 170 (T_RH 1,024 / 6) in the `srs_low_threshold` sweeps (the values RRS runs at) |
+| Tracker entries | ACTmax / T_S = 1.36 M / 800 = 1,700 | 13,654 at T_S 50: the same rule with ACTmax = 32 ms / tRC = 683 K, for this device's 32 ms epoch (27,307, the rule for 64 ms, until 2026-12-11); the plugin warns when a config is smaller than the rule for its epoch |
+| Table entries | the size of RRS's: four per tracker entry | 54,616 at T_S 50 (109,228 until 2026-12-11) |
+| Epoch | 64 ms (the tracker's counters use two 32 ms halves) | 32 ms, this DDR5 device's tREFW. It was 64 ms until 2026-12-11; results stored before then used 64 ms, which changes only runs longer than 32 ms |
+| Place-back period | epoch / entries the previous epoch left (e.g. 64 ms / 1,700 with 1,700 left) | `lazy_period_ns: 0`, which is epoch / `num_hrt_entries` whatever is left |
 | Geometry | DDR4, 16 banks, 128 K rows, 8 KB rows | DDR5, 64 banks, 64 K rows |
 
 ## Swap latency, measured
@@ -59,14 +59,39 @@ spaced 16 clocks (10 ns) by the DDR5-3200AN timing, twice a read burst: 128 read
 | Per-row swap counters in a reserved part of DRAM, with a 19-bit epoch id (future-proofing, Sec. 7). | Not modelled. | The tracker alone triggers swaps; the counters matter for the paper's security argument at very low thresholds. |
 | Scale-SRS: a row whose swap count passes 3 T_S is pinned in the last-level cache. | Not modelled (it is an LLC feature, not a memory-controller plugin). | The comparison with Scale-SRS is not made. |
 | Swap and place-back buffers: 1 KB swap buffer, 8 KB place-back buffer per bank. | The data movement goes through the controller's priority queue. | A place-back costs a swap's traffic; the buffers' size is not modelled. |
-| Place-back handles a chain through the place-back buffer, in one operation. | One place-back is a swap of two physical rows: the row goes home and the row that was at its home takes its place. | A chain shrinks by at least one entry per place-back and may take several epochs to disappear. |
+| A place-back moves a row home and parks the row it displaces in the place-back buffer; the next place-back takes that row home, so a chain unwinds one row per operation (Fig. 8). | One place-back is a swap of two physical rows: the row goes home and the row that was at its home takes its old place. That row's new entry is locked for the rest of the epoch (every table change locks), and the next place-back picks any unlocked entry at random. | A chain shrinks by at least one entry per place-back, but the row a place-back moves cannot follow until the next epoch, so a chain can take several epochs to drain. |
 | The tracker may be Hydra. | Misra-Gries only. | The paper's mitigation is independent of the tracker. |
 | The table is updated when the swap finishes. | When it is decided. | As for RRS: only which row a probe opens in the microseconds of the swap. |
 | Latent activations: each swap leaves one activation on the aggressor's original row (Sec. 5), the paper's key difference from RRS (2N + 1 over N rounds). | Measured, not assumed: the plugin logs each row's reads, writes and activations per swap, and the replay requires each swapped row to be read and written once per swap. 1,026 of 1,088 swapped rows (94%) got one activation and 62 got two (a refresh landing inside the 2 us swap closes the row). | The count per swap matches the paper's one. The N-round total is the paper's analytic result and is not measured here. |
-| A place-back restores one row. | It also moves the row that was at the restored row's home, and that row's entry is locked for the epoch (every table change locks). | A chain can take more than one epoch to drain; the paper does not say whether such a row is locked. |
-| Place-backs are spread over the epoch. | One per bank every period, all banks on the same tick. | The 64 banks' place-backs arrive as a burst once per period: up to 64 x 256 requests at once. `send_row` throws if the controller's priority queue refuses one; the controller this config uses (`BHDRAMController`) leaves the queue unbounded, so the throw is unreachable here and only guards a bounded controller. |
+| Place-backs are paced by what the previous epoch left: with 1,700 entries left, one every 64 ms / 1,700, so they spread over the epoch. | A fixed period, epoch / `num_hrt_entries` (the pace for a table full of previous-epoch entries), one place-back per bank per period, all banks on the same tick. | The entries an epoch leaves go back in a burst at the start of the next one, and the 64 banks' place-backs arrive together: up to 64 x 256 requests at once. `send_row` throws if the controller's priority queue refuses one; the controller this config uses (`BHDRAMController`) leaves the queue unbounded, so the throw is unreachable here and only guards a bounded controller. What the bursts do to the covert channel is below. |
 | A full table of locked entries is not discussed (the table is sized so it cannot happen). | `activate()` throws and the simulation stops. | Reachable only with a table smaller than the rule above, which is how the first small test configurations failed. |
+| A swap that finds the table full is not discussed. | `activate()` first places back unlocked entries (the eager fallback). If that moves the triggering row (it is placed back itself, or it sits at the home of a row that is), the swap still acts on the physical row the activation hit, so it moves whichever row is there now: an innocent row is swapped and the hot row stays where the place-back put it, unlocked. Not fixed. | Not reached in the threshold sweeps as they ran with the 64 ms epoch: a swap displaces at most two rows, and the busiest run (T_S 800) made 1,453 swaps, at most 2,906 displaced rows against a table of 3,414. The tables are now half that size (1,708 rows at T_S 800), which that bound no longer covers, so the plugin counts these place-backs (`srs_num_eager_placebacks`); the next run of the sweeps shows whether any happen. A smaller table can reach it; the `tests/harness/srs_core.cc` harness shows it with a 16-row bank and a 4-entry table (swap a row, end the epoch, trigger it again). RRS avoids it by never evicting a row its tracker holds. |
 | DDR4 and USIMM. | DDR5 and Ramulator2. | See the geometry row. |
+
+### Place-back bursts in the covert channel
+
+In the scaled threshold sweep (`srs_low_threshold_scaled`) the attack's window
+is 400 ns x T_S and the tracker holds (epoch / tRC) / T_S entries, so the
+fixed place-back period (epoch / `num_hrt_entries`, about tRC x T_S) grows with
+T_S exactly as the window does: a window in a burst holds about 8.5
+place-backs (400 ns / tRC) at every T_S, whatever the epoch. A place-back
+stalls the channel like a swap (about 2 us, above the `srs_low` receiver's
+1.5 us floor), so a window in a burst reads as a 1 whatever was sent. With the
+earlier 64 ms epoch (and trackers sized for it), runs at T_S 200 and above
+lasted longer than an epoch, and in their idle runs (0x00, no noise) the only
+errors were false 1s, about one per window of a burst:
+
+| T_S | Place-backs | False 1s in 800 bits (BER) | Place-backs / 8.5 |
+|---|---|---|---|
+| 200 | 43 | 4 (0.005) | 5 |
+| 400 | 104 | 13 (0.016) | 12 |
+| 800 | 169 | 22 (0.028) | 20 |
+
+With the 32 ms epoch the pace is the same, but runs at T_S 100 and above cross
+a boundary, and a run has twice as many bursts, each about half as long, so
+the false 1s should still be about place-backs / 8.5; that is not yet
+measured. RRS has no place-backs and read the same runs without error. How the
+paper's pacing would compare is not measured.
 
 ## Does the attack work?
 
@@ -127,7 +152,7 @@ and the plugin's `srs_audit_max_row` and `srs_audit_max_victim` statistics are
 read from the simulator's stats.
 
 `attacks/audit` hammers N rows of one bank for 900,000 accesses on two cores
-(about 240 ms, three to four epochs), with the tables sized for T_S 50. The
+(about 240 ms, three to four of the 64 ms epochs then used), with the tables sized for T_S 50. The
 plugin counts activations of each physical row independently of its tracker
 (`srs_audit_max_row`, `srs_audit_max_victim`):
 
@@ -190,4 +215,4 @@ the tracked configuration, and two with a low threshold, a small tracker and
 short epochs and place-back periods. The simulator's output and the guest's
 share one stream, so a log line is occasionally cut in half; the replay treats a
 missing line as a missing line, and the tests compare counts with the plugin's
-own stats (`srs_num_swaps`, `srs_num_placebacks`).
+own stats (`srs_num_swaps`, `srs_num_placebacks`, and `srs_num_eager_placebacks`, which is 0 because these tables never fill).

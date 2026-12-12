@@ -84,6 +84,8 @@ def test_the_replay_matches_the_plugins_own_counters(
     assert srs_trace.parse_counter(log, "srs_table_mismatches") == 0
     assert 0.98 * swaps <= check.swaps <= swaps
     assert 0.98 * placebacks - 1 <= check.placebacks <= placebacks
+    # These tables never fill, so every place-back is a lazy one.
+    assert srs_trace.parse_counter(log, "srs_num_eager_placebacks") == 0
 
 
 @pytest.mark.integration

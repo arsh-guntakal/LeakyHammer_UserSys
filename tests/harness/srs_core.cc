@@ -4,7 +4,8 @@
 //   init <banks> <rows> <hrt> <rit> <threshold> <seed>
 //   act <bank> <row>   prints "act <count> <spill> <triggered>", then one
 //                      "swap <bank> <a> <b> <placeback>" and one
-//                      "change <bank> <logical> <physical> <lock>" per effect
+//                      "change <bank> <logical> <physical> <lock>" per effect,
+//                      and "eager <n>" when n place-backs made room first
 //   lazy               the same effects of the periodic place-back
 //   epoch              ends the epoch
 //   phys <bank> <logical> | logi <bank> <physical> | lock <bank> <logical>
@@ -20,6 +21,7 @@
 using Ramulator::SrsCore;
 
 static void print(const SrsCore::Result& r) {
+  if (r.eager) std::cout << "eager " << r.eager << "\n";
   for (const auto& s : r.swaps) {
     std::cout << "swap " << s.bank << " " << s.a << " " << s.b << " "
               << s.placeback << "\n";

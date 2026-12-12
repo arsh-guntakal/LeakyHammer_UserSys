@@ -29,15 +29,19 @@ MemorySystem:
     plugins:
       - ControllerPlugin:
           impl: SRS
-          # Sized as the paper does for this threshold: the most activations a
-          # bank sees in an epoch (1.365 M) divided by swap_threshold, and four
-          # table entries (real plus mirrored, two tuples) per tracker entry.
-          num_hrt_entries: 27307
-          num_rit_entries: 109228
+          # Sized by the paper's rule for this threshold: the most activations
+          # a bank can see in an epoch (32 ms / tRC = 683 K) divided by
+          # swap_threshold, and four table entries (real plus mirrored, two
+          # tuples) per tracker entry.
+          num_hrt_entries: 13654
+          num_rit_entries: 54616
           swap_threshold: 50
-          reset_period_ns: 64000000  # tREFW
-          # Time between the lazy place-backs; 0 is the paper's epoch divided by
-          # the number of tracker entries.
+          # The epoch: this DDR5 device's tREFW. Until 2026-12-11 it was 64 ms
+          # and the sizes above twice as large.
+          reset_period_ns: 32000000
+          # Time between the lazy place-backs; 0 means the epoch divided by
+          # num_hrt_entries (the paper divides it by the entries the previous
+          # epoch left; see docs/fidelity/srs.md).
           lazy_period_ns: 0
           seed: 1337
           debug: false

@@ -1,23 +1,27 @@
 # RRS swap-threshold sweep: the RRS analogue of a defense-window sweep. The
 # swap threshold T_S (rss_threshold) is the knob; as it grows, swaps get rarer,
 # so the channel should narrow without ever closing (RRS swaps unconditionally).
-# 40 is the attacker's best case, 800 is the paper's own value. The tracker and
-# table are sized for each threshold as the paper does: 1.365 M activations per
-# epoch / threshold (num_hrt_entries), and four table entries per tracker entry
-# (num_rit_entries). 6 thresholds x 4 patterns x (1 baseline + 3 noise) = 96
-# simulations; T_S 40 and 50 are already collected, so 64 are new.
+# 40 is the attacker's best case, 800 is the paper's own value, and 170 is the
+# paper's T_RH / 6 for T_RH 1,024, the threshold every defense is evaluated at.
+# The tracker and table are sized for each threshold as the paper does: the
+# most activations a bank can see in an epoch (32 ms / tRC = 683 K) /
+# threshold (num_hrt_entries), and four table entries per tracker entry
+# (num_rit_entries). 7 thresholds x 4 patterns x (1 baseline + 3 noise) = 112
+# simulations.
 patterns: ["0x00", "0x55", "0xAA", "0xFF"]
 msg_bytes: 100
 variants:
   - defense: rrs
-    overrides: {rss_threshold: 40, num_hrt_entries: 34134, num_rit_entries: 136532}
+    overrides: {rss_threshold: 40, num_hrt_entries: 17067, num_rit_entries: 68268}
   - defense: rrs
-    overrides: {rss_threshold: 50, num_hrt_entries: 27307, num_rit_entries: 109228}
+    overrides: {rss_threshold: 50, num_hrt_entries: 13654, num_rit_entries: 54616}
   - defense: rrs
-    overrides: {rss_threshold: 100, num_hrt_entries: 13654, num_rit_entries: 54616}
+    overrides: {rss_threshold: 100, num_hrt_entries: 6827, num_rit_entries: 27308}
   - defense: rrs
-    overrides: {rss_threshold: 200, num_hrt_entries: 6827, num_rit_entries: 27308}
+    overrides: {rss_threshold: 170, num_hrt_entries: 4016, num_rit_entries: 16064}
   - defense: rrs
-    overrides: {rss_threshold: 400, num_hrt_entries: 3413, num_rit_entries: 13652}
+    overrides: {rss_threshold: 200, num_hrt_entries: 3414, num_rit_entries: 13656}
   - defense: rrs
-    overrides: {rss_threshold: 800, num_hrt_entries: 1707, num_rit_entries: 6828}
+    overrides: {rss_threshold: 400, num_hrt_entries: 1707, num_rit_entries: 6828}
+  - defense: rrs
+    overrides: {rss_threshold: 800, num_hrt_entries: 854, num_rit_entries: 3416}

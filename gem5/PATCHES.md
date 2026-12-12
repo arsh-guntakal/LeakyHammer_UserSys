@@ -58,11 +58,16 @@ the DREAM-C work:
 
 - `src/dram_controller/impl/plugin/srs.cpp` and `srs_core.h`: the SRS defense
   (logic in the header, testable by `tests/test_srs_core.py`).
+  `srs_num_eager_placebacks` counts the place-backs a swap makes to free table
+  room.
 - `src/dram_controller/impl/plugin/rh_audit.h` and `src/dram_controller/CMakeLists.txt`
   (lists `srs.cpp`): a passive per-row activation counter the plugin reports as
   `srs_audit_max_row` and `srs_audit_max_victim`.
 - `src/addr_mapper/impl/rit.{h,cpp}`: `rit_set` and `rit_erase`, single entries
   without a pair, which a permutation table needs.
+- `configs/rhsc/ramulator/srs.yaml`: the SRS configuration, sized by the RRS
+  rule for its 32 ms epoch (`reset_period_ns`, this device's tREFW). Until
+  2026-12-11 the epoch was 64 ms and the sizes twice as large.
 
 `rrs.cpp` (Randomized Row-Swap) came with the original LeakyHammer artifact.
 It was then checked against the paper (`docs/fidelity/rrs.md`) and changed:
@@ -79,7 +84,8 @@ It was then checked against the paper (`docs/fidelity/rrs.md`) and changed:
   the mapper but never call it, and their results are unchanged;
   `tests/test_rit.py`).
 - `configs/rhsc/ramulator/rrs.yaml`: tracker and table sized by the paper's
-  rule for the threshold.
+  rule for the threshold and the 32 ms epoch (`reset_period_ns`, this device's
+  tREFW). Until 2026-12-11 the epoch was 64 ms and the sizes twice as large.
 
 ## Why these live in the tree
 

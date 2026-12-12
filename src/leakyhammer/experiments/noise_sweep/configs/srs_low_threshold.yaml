@@ -1,10 +1,23 @@
 # SRS attacked by a receiver that accepts the stall of one swap (about 2 us; the
-# RRS receiver counts only stalls above 3 us, which SRS never produces). The same
-# thresholds and sizing as srs_threshold. 32 simulations.
+# RRS receiver counts only stalls above 3 us, which SRS never produces). The
+# same thresholds and sizing as rrs_threshold: T_S 40-800 and 170, 683 K
+# activations (32 ms / tRC) / threshold tracker entries, four table entries per
+# tracker entry, and the attack's fixed 20 us window. 7 thresholds x 4 patterns
+# x (1 baseline + 3 noise) = 112 simulations.
 patterns: ["0x00", "0x55", "0xAA", "0xFF"]
 msg_bytes: 100
 variants:
   - defense: srs_low
-    overrides: {swap_threshold: 40, num_hrt_entries: 34134, num_rit_entries: 136532}
+    overrides: {swap_threshold: 40, num_hrt_entries: 17067, num_rit_entries: 68268}
   - defense: srs_low
-    overrides: {swap_threshold: 50, num_hrt_entries: 27307, num_rit_entries: 109228}
+    overrides: {swap_threshold: 50, num_hrt_entries: 13654, num_rit_entries: 54616}
+  - defense: srs_low
+    overrides: {swap_threshold: 100, num_hrt_entries: 6827, num_rit_entries: 27308}
+  - defense: srs_low
+    overrides: {swap_threshold: 170, num_hrt_entries: 4016, num_rit_entries: 16064}
+  - defense: srs_low
+    overrides: {swap_threshold: 200, num_hrt_entries: 3414, num_rit_entries: 13656}
+  - defense: srs_low
+    overrides: {swap_threshold: 400, num_hrt_entries: 1707, num_rit_entries: 6828}
+  - defense: srs_low
+    overrides: {swap_threshold: 800, num_hrt_entries: 854, num_rit_entries: 3416}

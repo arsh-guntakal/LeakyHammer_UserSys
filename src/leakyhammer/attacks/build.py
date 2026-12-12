@@ -109,20 +109,6 @@ def targets() -> Dict[str, Target]:
         paths.ATTACK_SRC_DIR / "latency" / "mr_latency.cc",
         "rowhammer-mr-latency.cc",
     )
-    # The RRS website-fingerprinting side channel. These are not covert-channel
-    # roles (no cooperating sender/receiver), so they are named programs of
-    # their own rather than entries in ALL_ROLES.
-    rrs_dir = paths.ATTACK_SRC_DIR / "rrs"
-    found["rrs_victim"] = Target(
-        "rrs_victim",
-        rrs_dir / "victim.cc",
-        "rowhammer-rrs-victim.cc",
-    )
-    found["rrs_spy"] = Target(
-        "rrs_spy",
-        rrs_dir / "spy.cc",
-        "rowhammer-rrs-spy.cc",
-    )
     return found
 
 
@@ -191,14 +177,11 @@ def select(names: Sequence[str]) -> List[Target]:
         elif name in ("noise", "latency"):
             program = f"mr_{name}"
             chosen[program] = available[program]
-        elif name == "fingerprint":
-            for program in ("rrs_victim", "rrs_spy"):
-                chosen[program] = available[program]
         elif name == "diagnostics":
             chosen["latency_histogram"] = available["latency_histogram"]
         else:
             choices = [*sorted(available), *sorted(DEFENSES)]
-            choices += ["noise", "latency", "fingerprint", "diagnostics", "all"]
+            choices += ["noise", "latency", "diagnostics", "all"]
             raise ValueError(f"Unknown target '{name}'; choose from {choices}")
     return list(chosen.values())
 

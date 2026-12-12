@@ -1,0 +1,36 @@
+# srs_low_threshold with the attack's window scaled to the threshold, as
+# rrs_threshold_scaled does for RRS: 400 ns x T_S (20 us at T_S 50), so a
+# window holds the same number of activations per threshold at every T_S.
+# SRS's lazy place-backs run every epoch / num_hrt_entries (srs.yaml's default),
+# and the tracker is sized as 683 K / T_S, so the place-back period also
+# grows with T_S, as fast as the window: after an epoch boundary (runs at
+# T_S >= 100 cross one) the place-backs come in a burst, about 8.5 per window
+# (400 ns / tRC), that reads as 1s; see "Place-back bursts" in
+# docs/fidelity/srs.md. The tracker and table sizes are
+# those of srs_low_threshold; only the window differs. Longest windows first;
+# the table sorts rows by T_S.
+# 7 thresholds x 4 patterns x (1 baseline + 3 noise) = 112 simulations.
+patterns: ["0x00", "0x55", "0xAA", "0xFF"]
+msg_bytes: 100
+variants:
+  - defense: srs_low
+    overrides: {swap_threshold: 800, num_hrt_entries: 854, num_rit_entries: 3416}
+    txn_period_ns: 320000
+  - defense: srs_low
+    overrides: {swap_threshold: 400, num_hrt_entries: 1707, num_rit_entries: 6828}
+    txn_period_ns: 160000
+  - defense: srs_low
+    overrides: {swap_threshold: 200, num_hrt_entries: 3414, num_rit_entries: 13656}
+    txn_period_ns: 80000
+  - defense: srs_low
+    overrides: {swap_threshold: 170, num_hrt_entries: 4016, num_rit_entries: 16064}
+    txn_period_ns: 68000
+  - defense: srs_low
+    overrides: {swap_threshold: 100, num_hrt_entries: 6827, num_rit_entries: 27308}
+    txn_period_ns: 40000
+  - defense: srs_low
+    overrides: {swap_threshold: 50, num_hrt_entries: 13654, num_rit_entries: 54616}
+    txn_period_ns: 20000
+  - defense: srs_low
+    overrides: {swap_threshold: 40, num_hrt_entries: 17067, num_rit_entries: 68268}
+    txn_period_ns: 16000
