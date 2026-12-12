@@ -1,0 +1,11 @@
+# DREAM-C at the appendix's RowHammer threshold, 1,024: T_TH = T_RH / 2 = 512,
+# paired with the paper's vertical sharing for the largest threshold it
+# studies, k = 8 (gangs of 256 rows). The attack for sharing 8 is built for
+# the plugin's table of 8192 entries (dream_k8). Baseline only; see
+# dream_paired.yaml for the paper's lower T_RH/k pairings. 4 simulations.
+patterns: ["0x00", "0x55", "0xAA", "0xFF"]
+msg_bytes: 100
+baseline: true
+noise: false
+variants:
+  - {defense: dream_k8, overrides: {threshold: 512, vertical_sharing: 8, gang_size: 256, seed: 42}}

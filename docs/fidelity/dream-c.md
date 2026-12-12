@@ -104,13 +104,22 @@ four patterns, baseline and three noise rates):
 | 250 / 4 | 100 us | 0.253 (8.8 Kbps) | 0.269 (7.7 Kbps) | 0.37, 0.63, 0.64, 0.88 |
 | 500 / 8 | 20 us | 0.490 | 0.443 | 0.65, 0.65, 0.65, 0.66 |
 | 500 / 8 | 100 us | 0.464 | 0.451 | 0.22, 0.27, 0.26, 0.30 |
+| 512 / 8 (T_RH 1024) | 20 us | 0.497 (`noise_sweep --config dream_1024`) | not run | 0.65, 0.66, 0.66, 0.67 |
 
 At sharing 4 the channel is open once the window fits the defense: the decoded 1s
 follow the sender's. At sharing 8 even 100 us gives only a weak signal (the 1s
 density rises from 0.22 to 0.30), and I did not find the window or calibration that
 opens it, so a closed channel at sharing 8 is **not established**: the receiver's
 calibration (a spike count against the midpoint of a training preamble's medians)
-was built for one 411 ns stall.
+was built for one 411 ns stall. T_RH 1024 (the appendix's threshold, T_TH = 512
+paired with the paper's own sharing 8) reproduces the same inconclusive result as
+500 / 8, for the same reason, and more starkly: the training preamble's active
+median (4.0 spikes/window) is *below* its quiet median (5.0), so the calibrated
+threshold is backwards, and the decoded density of 1s is nearly identical (0.65 to
+0.67) whichever byte is sent. This is not a new finding and the 100 us window was
+not re-measured at 512. **DREAM-C's covert channel is solidly demonstrated at
+lower thresholds** (T_TH up to 250, sharing up to 4; see the table above and "What
+we measured" below), not at the appendix's T_RH 1024 specifically.
 
 The rate limit does not change any of this: runs at T_TH 40 and 62 with an 18-entry
 queue and with none give identical results to the digit, because the attack's

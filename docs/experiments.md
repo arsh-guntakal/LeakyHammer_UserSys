@@ -19,6 +19,10 @@ An experiment is a package under `src/leakyhammer/experiments/<name>/`:
 | `latency_profile` | Single-process access latency under PRAC, showing the back-off spikes. | `python -m leakyhammer.experiments.latency_profile.run --config default` |
 | `latency_histogram` | Whether a sender's activity is visible to a probing process (with an RFM positive control). | `python -m leakyhammer.experiments.latency_histogram.run --config default` |
 | `mitigation_trace` | Whether DREAM-C mitigates correctly: counts of its own DRFMab log line, sender alone, no receiver. | `python -m leakyhammer.experiments.mitigation_trace.run --config default` |
+| `idle_vs_hammered` | Whether a defense's mitigation shows in a probe's latencies only when something is hammered: PRAC and TPRAC (`default`) or all six defenses at a threshold of 1,024 (`all_defenses`), probe alone and probe beside a hammer. | `python -m leakyhammer.experiments.idle_vs_hammered.run --config all_defenses` |
+| `row_count_timeline` | The highest unmitigated activation count of any row over time, for a SPEC program and hammers of 1, 2, 16 and 256 rows, from the plugin's independent auditor (DREAM-R: `dream_r`; DREAM-C: `dream_c`). | `python -m leakyhammer.experiments.row_count_timeline.run --config dream_c` |
+| `fidelity` | Whether a defense is implemented as specified: a stress hammer's peak per-row count with the defense off and on against its bound, and a replay of its protocol. | `python -m leakyhammer.experiments.fidelity.run --config prac -j 7` |
+| `spec_slowdown` | Slowdown of SPEC CPU2017 benchmarks (staged from a licensed install, never committed) under each defense, against no defense. | `python -m leakyhammer.experiments.spec_slowdown.run --config default -j 30` |
 
 Each experiment's own `README.md` says how to run it and what data it provides.
 
@@ -96,6 +100,8 @@ end-to-end test assert the first two rows):
 | PRAC | `MICRO` | `MICRO` | 0 / 40 |
 | RRS | `MICRO` | `?@B??` | 10 / 40 |
 | RRS before the plugin was corrected | `MICRO` | `??? ?` | 16 / 40 |
+
+**The PRAC rows below were measured at a back-off threshold of 128 and a 25 us attack window**, before the threshold became 995 (a RowHammer threshold of 1,024) with a 100 us window; they reproduce with the `prac_w25` defense and `PRAC.abo_threshold: 128`.
 
 The `default` noise-sweep config (68 runs), mean BER and capacity. *Default* is
 a fresh clone; *pinned* uses the original guest-path length (see below). The

@@ -21,6 +21,10 @@
 //                   than this force a DRFMsb.
 //   rmaq_entries    MINT's rate-limit queue per bank (Sec. 6.1: 2, 3 or 6 for
 //                   W of 25, 50 or 100). -1 picks that rule, 0 disables it.
+//   audit_trace_ns  Every this many ns, print the highest count any row has
+//                   (the auditor's "MAXROW" line); 0 prints nothing.
+//   audit_window_ns Every this many ns, forget the auditor's counts, as a
+//                   refresh window does; 0 never does.
 //   seed, debug.
 //
 // WHAT WE INTENTIONALLY OMIT
@@ -58,6 +62,11 @@ class DREAMR : public IControllerPlugin, public Implementation {
     bool m_is_debug = false;
 
     std::unique_ptr<RhAudit> m_audit;
+    long m_audit_trace_ns  = 0;
+    long m_audit_window_ns = 0;
+    long m_audit_trace_clk  = 0;
+    long m_audit_window_clk = 0;
+    int  m_interval_peak = 0;
     int m_DRFMsb_cmd_id = -1;
     int m_DRFMsb_req_id = -1;
     int m_rank_level = -1;
@@ -102,6 +111,8 @@ class DREAMR : public IControllerPlugin, public Implementation {
       m_cfg.rmaq_entries  = param<int>("rmaq_entries").default_val(-1);
       m_cfg.seed          = (uint64_t) param<int>("seed").default_val(1);
       m_is_debug          = param<bool>("debug").default_val(false);
+      m_audit_trace_ns    = param<int>("audit_trace_ns").default_val(0);
+      m_audit_window_ns   = param<int>("audit_window_ns").default_val(0);
 
       if (m_cfg.rmaq_entries < 0) {
         m_cfg.rmaq_entries = (m_cfg.tracker == DreamRCore::Tracker::Para) ? 0
@@ -145,6 +156,9 @@ class DREAMR : public IControllerPlugin, public Implementation {
       register_stat(s_audit_max_row).name("dream_r_audit_max_row");
       register_stat(s_audit_max_victim).name("dream_r_audit_max_victim");
       register_stat(s_audit_at_mitigation).name("dream_r_audit_at_mitigation");
+      long tck_ps = m_dram->m_timing_vals("tCK_ps");
+      m_audit_trace_clk  = m_audit_trace_ns * 1000 / tck_ps;
+      m_audit_window_clk = m_audit_window_ns * 1000 / tck_ps;
       m_audit = std::make_unique<RhAudit>(m_cfg.ranks * m_cfg.bank_groups
                                           * m_cfg.banks_per_group);
 
@@ -167,6 +181,16 @@ class DREAMR : public IControllerPlugin, public Implementation {
 
     void update(bool request_found, ReqBuffer::iterator& req_it) override {
       m_clk++;
+      if (m_audit_window_clk > 0 && m_clk % m_audit_window_clk == 0) {
+        m_audit->new_window();
+        m_interval_peak = 0;
+      }
+      if (m_audit_trace_clk > 0 && m_clk % m_audit_trace_clk == 0) {
+        std::cout << "[Ramulator::DREAMR] MAXROW clk=" << m_clk
+                  << " cur=" << m_audit->current_max()
+                  << " peak=" << m_interval_peak << std::endl;
+        m_interval_peak = m_audit->current_max();
+      }
       if (!request_found) return;
 
       // A DRFMsb, as it issues to a bank, mitigates the row in that bank's DAR
@@ -199,6 +223,7 @@ class DREAMR : public IControllerPlugin, public Implementation {
       m_audit->activate(rank * m_cfg.bank_groups * m_cfg.banks_per_group + bank, row);
       s_audit_max_row = m_audit->max_row();
       s_audit_max_victim = m_audit->max_victim();
+      m_interval_peak = std::max(m_interval_peak, m_audit->current_max());
       if (m_is_debug) {
         std::cout << "[Ramulator::DREAMR] ACT rank=" << rank << " bank=" << bank
                   << " row=" << row << " clk=" << m_clk << std::endl;

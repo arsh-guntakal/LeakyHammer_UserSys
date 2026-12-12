@@ -61,5 +61,8 @@ BUILD_DIR = REPO_ROOT / "build"
 ATTACK_BIN_DIR = BUILD_DIR / "attack-binaries"
 """Compiled attack programs, run inside the simulated machine."""
 
+SPEC_BIN_DIR = BUILD_DIR / "spec-binaries"
+"""Benchmarks staged from a licensed SPEC CPU2017 install; never committed."""
+
 RESULTS_DIR = Path(os.environ.get("LEAKYHAMMER_RESULTS", REPO_ROOT / "results"))
 """Root of all experiment results: "<experiment>/<batch>/<trial>/"."""

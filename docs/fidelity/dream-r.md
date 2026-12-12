@@ -30,7 +30,7 @@ that hammers one bank (`defenses.py`: `dream_r` borrows `attacks/rfm`).
 | Parameter | Paper | This repository |
 |---|---|---|
 | Tracker | PARA or MINT | `tracker` (default `mint`) |
-| TRH | 2000 for Table 4 | `trh: 2000`; PARA's p and MINT's W derive from it |
+| TRH | 2000 for Table 4 | `trh: 1024`, the threshold PRAC and TPRAC use; PARA's p and MINT's W derive from it (1/50 and 50). The paper's table has 2000, so the pairing at 1024 is the plugin's rule, not the paper's. |
 | ATM-TH | 20 | `atm_threshold: 20` |
 | RMAQ | 2, 3, 6 for W 25, 50, 100 | `rmaq_entries: -1` applies that rule |
 | Group | 8 banks with one bank index | 8 bank groups x index; 4 groups per rank |
@@ -58,6 +58,12 @@ each other, not at the same instant.
 | Workloads are SPEC and GAP traces on a DDR5-6000 model. | A single-bank hammer on DDR5-3200. | RLP is checked on a synthetic multi-bank stream, not the paper's workloads. |
 
 ## Does the defense hold? A worst-case hammer, audited
+
+The two tables below were measured at a tolerated threshold of 2000 (before the
+tracked configuration moved to 1024). At 1024 the highest count of any row over
+time is drawn by `row_count_timeline` (`dream-r-row-counts.pdf`): an ordinary
+program and hammers of 1, 2, 16 and 256 rows, all of which stay well below
+1,024.
 
 DREAM-R is probabilistic: PARA or MINT sample a row into the DAR and a delayed
 DRFMsb mitigates it, with ATM forcing the DRFMsb when the sampled row is activated
@@ -95,6 +101,59 @@ it holds against the worst case.
 
 The plugin never calls `RhAudit::new_window`, so the counts are not reset at refresh-window boundaries; counting across windows without a reset can only overstate what a row received within one window, so these numbers are conservative.
 
+## A covert channel
+
+A round's DRFMsb is issued unconditionally to every bank with the sender's bank
+index, in every bank group of the rank (`dream_r.cpp`'s `update()` loops
+`bg = 0..bank_groups-1` and queues a command to each, whichever bank's tracker
+triggered the round), so a receiver that shares a bank index with the sender is
+stalled by rounds the sender triggers, not only its own.
+
+The first attempt at a receiver (`idle_vs_hammered`'s generic latency probe,
+cycling through 128 rows of its own bank) did not show this: cycling through
+many distinct rows makes every access a row miss, which drives that bank's own
+MINT window to close on almost every window by itself (measured: 119 of 120
+possible windows, with nothing hammered at all), leaving no room for a sender
+to add more. `attacks/dream_r/` is a receiver built around this: a single probe
+row, so the row policy's own cap (16 column accesses) is what paces its
+activation rate, far below that self-saturating ceiling.
+
+Measured with `noise_sweep --config dream_r_channel` (4 patterns of 100 bytes,
+`dream_r.yaml`'s T_RH 1024; "noise" is the RFM noise generator's rates, reused
+here since DREAM-R has none of its own):
+
+| Pattern | Baseline BER | Noise 200 | Noise 263 | Noise 325 |
+|---|---|---|---|---|
+| 0x00 | 0.194 | 0.000 | 0.000 | 0.000 |
+| 0x55 | 0.030 | 0.049 | 0.064 | 0.065 |
+| 0xAA | 0.035 | 0.040 | 0.046 | 0.054 |
+| 0xFF | 0.095 | 0.126 | 0.134 | 0.174 |
+| Mean BER | 0.088 | 0.054 | 0.061 | 0.073 |
+| Capacity (Kbps) | 27.2 | 33.4 | 32.0 | 29.8 |
+
+Raw rate 47.8 Kbps throughout (for comparison: RFM is about 46.7 Kbps and PRAC
+about 13.5 Kbps under the same measure). The noise capacity falls as the rate
+rises, as expected, but every noise rate's capacity is *higher* than the
+baseline's, because of 0x00: it has the highest baseline error (false "1"s in
+quiet windows) and a perfect score under every noise rate. The threshold is
+calibrated once, from an 8+8-window training preamble, and not re-calibrated
+mid-message; the baseline rate it is set against (the row policy's own
+periodic close) looks to drift over the baseline's longer, quieter run in a way
+the noise runs' extra background traffic happens to counteract. This reads as
+a receiver design weakness (a single calibration point against a rate that can
+drift), not a property of the defense, and is not explained further here.
+
+`latency_histogram --config default` (`dream_r_channel[overlap]`, the same bank
+index as the sender in a different bank group) confirms it independently of the
+BER decoder: **+1.30** slow probes in a window of 1, against the RFM control's
++3.27 and DREAM-C's +1.20. The negative control, the same single row but in a
+bank *not* sharing the sender's index (`dream_r_channel[disjoint]`), gives
+**-0.02**: the effect is specific to sharing a bank index, not an artifact of a
+single-row probe in general.
+
+This is a result of this session's work, not yet covered by the mutation tests
+or `attacks/legacy/`.
+
 ## Do the tests notice a broken core?
 
 `tools/mutate tests/mutants/dream_r_core.yaml` applies 13 deliberate bugs to
@@ -114,8 +173,6 @@ listed. The auditor (`tests/mutants/rh_audit.yaml`) kills 5 of 5.
 - **The tolerated-TRH analysis** (Appendix A and B: the revised p and W, ATM's
   bound). The parameters follow Table 4 but their security is not re-derived.
 - **The performance results** (Fig. 9, Table 5 slowdowns).
-- **An attack on DREAM-R.** A receiver for a bank-group-wide stall would need
-  its own calibration (`latency_histogram`).
 - **Mutation testing of the plugin and the simulator-level replay.** The core is
   mutation-tested (above); the replay is exercised on synthetic good and bad logs
   (`tests/test_dream_r_trace.py`).

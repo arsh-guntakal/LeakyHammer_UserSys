@@ -512,6 +512,79 @@ def _read_abo_episode(
     return None, i
 
 
+_PRAC_ROW_EVENT = re.compile(
+    r"\[PRAC\] \[(\d+)\] \[(ACT|RFM)\] Row: (\d+) Act: (\d+) Clk: (\d+)"
+)
+
+
+@dataclass
+class RowEvent:
+    """One activation or mitigation of a row, as PRAC's debug output logs it.
+
+    - kind (str): "ACT" for an activation, "RFM" for a mitigation.
+    - bank (int): the flat bank number.
+    - row (int): the row.
+    - count (int): the row's counter after an activation; for a mitigation,
+      the value it had when it was reset to zero.
+    - clk (int): the memory-controller clock of the command.
+    """
+
+    kind: str
+    bank: int
+    row: int
+    count: int
+    clk: int
+
+
+def parse_row_events(path: Union[str, Path]) -> List[RowEvent]:
+    """Returns every timestamped activation and mitigation PRAC logged.
+
+    Needs the PRAC plugin's "debug: true". Lines that guest output cut in
+    half are lost, never read wrongly.
+    """
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    return [
+        RowEvent(kind, int(bank), int(row), int(count), int(clk))
+        for bank, kind, row, count, clk in _PRAC_ROW_EVENT.findall(text)
+    ]
+
+
+def parse_probe_latencies(path: Union[str, Path]) -> List[int]:
+    """Returns the latency (ns) of every access the latency probe timed.
+
+    Raises "ValueError" when the log has none, for example because gem5
+    crashed before the probe printed.
+    """
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    latencies = [int(v) for v in re.findall(r"^\[LAT\] (\d+)$", text, re.M)]
+    if not latencies:
+        raise ValueError(f"{path}: no probe latencies found")
+    return latencies
+
+
+_MAXROW = re.compile(
+    r"\[Ramulator::DREAMR?\] MAXROW clk=(\d+) cur=(\d+) peak=(\d+)"
+)
+
+
+def parse_max_row_trace(path: Union[str, Path]) -> List[Tuple[int, int, int]]:
+    """Returns a DREAM auditor's samples as (clock, current, peak) tuples.
+
+    "current" is the highest count any row has at the sample and "peak" the
+    highest it reached since the previous sample. Needs "audit_trace_ns".
+
+    Raises "ValueError" when the log has none.
+    """
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    samples = [
+        (int(clk), int(cur), int(peak))
+        for clk, cur, peak in _MAXROW.findall(text)
+    ]
+    if not samples:
+        raise ValueError(f"{path}: no row-count samples found")
+    return samples
+
+
 def parse_counter(path: Union[str, Path], name: str) -> int:
     """Returns a plugin counter printed at the end of a run.
 
@@ -569,3 +642,25 @@ def tb_rfm_rounds(path: Union[str, Path]) -> RfmRounds:
             else:
                 stray += 1
     return RfmRounds(tuple(clocks), tuple(frozenset(b) for b in banks), stray)
+
+
+def parse_sim_stats(path: Union[str, Path]) -> Dict[str, float]:
+    """Reads the numeric statistics of a gem5 "stats.txt" into a dictionary.
+
+    Only the first dump is read. Raises "ValueError" for an empty file, which
+    is what a simulation killed before it exited leaves behind.
+    """
+    stats: Dict[str, float] = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if line.startswith("---------- End"):
+            break
+        fields = line.split()
+        if len(fields) < 2 or line.startswith("-"):
+            continue
+        try:
+            stats[fields[0]] = float(fields[1])
+        except ValueError:
+            continue
+    if not stats:
+        raise ValueError(f"{path}: no statistics (was the simulation killed?)")
+    return stats

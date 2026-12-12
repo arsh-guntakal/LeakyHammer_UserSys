@@ -1,0 +1,17 @@
+# DREAM-R at a RowHammer threshold of 1,024 (the plugin derives MINT's window
+# of 50 and keeps ATM-TH 20): the highest count any row holds, over time, for
+# an ordinary program and for a hammer of 1, 2, 16 and 256 rows of one bank.
+# mcf_r is a memory-intensive pointer-chasing SPEC program; its first 75M
+# instructions take about 17 ms. The hammer is one thread (one CPU), so the
+# rows it hammers are exactly the rows listed; 150,000 accesses take 13 to 18
+# ms. Every run lasts longer than the shortest, since the figure stops where
+# every subplot still has data. The auditor samples every 5 us and forgets its
+# counts every refresh window (32 ms), as the DRAM does.
+defense: dream_r
+benchmark: mcf_r
+max_insts: 75000000
+rows: [1, 2, 16, 256]
+accesses: 150000
+stride: 1
+trace_ns: 5000
+window_ns: 32000000

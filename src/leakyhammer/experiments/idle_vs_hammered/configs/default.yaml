@@ -1,0 +1,16 @@
+# The probe's accesses with nothing hammered and with two rows hammered, under
+# PRAC (back-off at 995 for a RowHammer threshold of 1,024) and TPRAC (the
+# paper's window of 6,070 ns for that threshold). 6,000 accesses is about
+# 0.8 ms, enough for the hammer to raise a few back-offs under PRAC. The probe
+# cycles through 128 rows, so none of them nears a threshold on its own.
+accesses: 6000
+probe_rows: 128
+hammer_rows: 2
+stride: 2
+defenses:
+  - name: prac
+    label: PRAC
+  - name: tprac
+    label: TPRAC
+    overrides:
+      TPRAC.tb_rfm_window_ns: 6070
