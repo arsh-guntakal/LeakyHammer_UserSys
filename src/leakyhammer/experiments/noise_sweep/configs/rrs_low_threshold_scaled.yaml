@@ -1,0 +1,32 @@
+# rrs_threshold_scaled attacked with srs_low's receiver, which counts every
+# stall above 1.5 us, so it also sees RRS's single swaps (about 2 us); the RRS
+# receiver counts only stalls above 3 us, which RRS reaches when a re-swap
+# queues two or three swaps. The same thresholds, sizes and windows as
+# rrs_threshold_scaled; only the receiver's floor differs (and the programs'
+# names, which shifts the guest's stack slightly, as for srs_low).
+# Longest windows first; the table sorts rows by T_S.
+# 7 thresholds x 4 patterns x (1 baseline + 3 noise) = 112 simulations.
+patterns: ["0x00", "0x55", "0xAA", "0xFF"]
+msg_bytes: 100
+variants:
+  - defense: rrs_low
+    overrides: {rss_threshold: 800, num_hrt_entries: 854, num_rit_entries: 3416}
+    txn_period_ns: 320000
+  - defense: rrs_low
+    overrides: {rss_threshold: 400, num_hrt_entries: 1707, num_rit_entries: 6828}
+    txn_period_ns: 160000
+  - defense: rrs_low
+    overrides: {rss_threshold: 200, num_hrt_entries: 3414, num_rit_entries: 13656}
+    txn_period_ns: 80000
+  - defense: rrs_low
+    overrides: {rss_threshold: 170, num_hrt_entries: 4016, num_rit_entries: 16064}
+    txn_period_ns: 68000
+  - defense: rrs_low
+    overrides: {rss_threshold: 100, num_hrt_entries: 6827, num_rit_entries: 27308}
+    txn_period_ns: 40000
+  - defense: rrs_low
+    overrides: {rss_threshold: 50, num_hrt_entries: 13654, num_rit_entries: 54616}
+    txn_period_ns: 20000
+  - defense: rrs_low
+    overrides: {rss_threshold: 40, num_hrt_entries: 17067, num_rit_entries: 68268}
+    txn_period_ns: 16000

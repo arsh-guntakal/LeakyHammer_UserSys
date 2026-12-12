@@ -290,6 +290,21 @@ DEFENSES: Dict[str, Defense] = {
             legacy_stem="rrs",
             defines=("RRS_SWAP_CAP_NS=1500",),
         ),
+        # RRS with srs_low's receiver, which also counts a single swap's 2 us
+        # stall; the RRS receiver counts only stalls above 3 us, which RRS
+        # reaches when a re-swap queues two or three swaps together.
+        Defense(
+            name="rrs_low",
+            config_file="rrs.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="20000 5 aa",
+            plugin_impl="RRS",
+            poc_message="MICRO",
+            attack_dir="rrs",
+            legacy_stem="rrs",
+            defines=("RRS_SWAP_CAP_NS=1500",),
+        ),
     )
 }
 """All defenses, keyed by name."""

@@ -116,11 +116,11 @@ def test_every_defense_gets_a_figure(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("defense", ["srs", "srs_low"])
-def test_srs_variants_draw_the_swap_count_figure(
+@pytest.mark.parametrize("defense", ["srs", "srs_low", "rrs_low"])
+def test_swap_variants_draw_the_swap_count_figure(
     defense: str, tmp_path: Path, poc_log: Callable[..., str]
 ) -> None:
-    """SRS runs RRS's programs, so its log (RRS's format) plots as swaps."""
+    """Variants running RRS's programs plot their RRS-format log as swaps."""
     log = tmp_path / "sim.log"
     log.write_text(poc_log("rrs", errors=4))
     out = tmp_path / "f.pdf"

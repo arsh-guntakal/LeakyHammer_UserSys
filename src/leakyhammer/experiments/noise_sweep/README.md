@@ -45,6 +45,7 @@ for your own scheduler.
 | `dream_threshold` | 80 | DREAM-C's threshold `T_TH` in 40/62/125/250/500 |
 | `rrs_threshold` | 112 | RRS's swap threshold in 40-800 and 170 (T_RH 1,024 / 6), fixed 20 us window |
 | `rrs_threshold_scaled` | 112 | the same thresholds, window 400 ns x T_S (16-320 us) |
+| `rrs_low_threshold_scaled` | 112 | `rrs_threshold_scaled` with `srs_low`'s receiver (1.5 us floor instead of 3 us), so single swaps count too |
 | `srs_threshold` | 32 | SRS's swap threshold in 40/50, RRS's receiver |
 | `srs_low_threshold` | 112 | SRS's swap threshold in 40-800 and 170 with a receiver that accepts a single swap's stall, fixed 20 us window |
 | `srs_low_threshold_scaled` | 112 | the same thresholds, window 400 ns x T_S (16-320 us) |
@@ -72,7 +73,7 @@ tREFW, instead of every 64 ms, and their trackers and tables are half as large
 (the RRS paper's sizing rule: tracker entries = the most activations a bank
 can see in one epoch, epoch / tRC, divided by T_S, and four table entries per
 tracker entry; a shorter epoch allows fewer activations). The sweeps that size the tables per
-threshold (the four above, `srs_threshold`, `srs_low_wide`) therefore have new
+threshold (the threshold sweeps, `srs_threshold`, `srs_low_wide`) therefore have new
 trial names, and results stored before then are not found; rerun them as the
 next section describes. `default`, `quick` and `report` take RRS's sizes from
 `rrs.yaml`, so their trial names did not change: `run` treats an old trial as
@@ -82,13 +83,14 @@ should not move; rerun them with `--force`, or into a new `--batch`, to check.
 
 ## Rerunning the RRS and SRS threshold sweeps
 
-The six sweeps that size RRS's and SRS's tables per threshold
-(`rrs_threshold`, `rrs_threshold_scaled`, `srs_low_threshold`,
-`srs_low_threshold_scaled`, `srs_threshold`, `srs_low_wide`) are 512 trials and
-about 385 CPU-hours. Most of that is the `_scaled` sweeps: a T_S 800 trial with
-noise takes about 5 hours on its own, so no number of cores brings the rerun
-under that. With 64 cores it takes about 6.5 hours, and from about 100 cores
-on, about 5.2. Each simulation needs about 3 GB of RAM.
+The seven sweeps that size RRS's and SRS's tables per threshold
+(`rrs_threshold`, `rrs_threshold_scaled`, `rrs_low_threshold_scaled`,
+`srs_low_threshold`, `srs_low_threshold_scaled`, `srs_threshold`,
+`srs_low_wide`) are 624 trials and about 560 CPU-hours. Most of that is the
+three `_scaled` sweeps: a T_S 800 trial with noise takes about 5 hours on its
+own, so no number of cores brings the rerun under that. With 64 cores it takes
+about 9.5 hours, and from about 120 cores on, about 5.2. Each simulation needs
+about 3 GB of RAM.
 
 The commands run on the host, from the repository root, with the simulator
 built (see the top-level README). With Docker, write `docker` for `podman`.
@@ -116,13 +118,14 @@ built (see the top-level README). With Docker, write `docker` for `podman`.
    mv results/noise_sweep/srs_low_threshold_scaled results/noise_sweep/srs_low_threshold_scaled_64ms
    ```
 
-3. Start all six sweeps at once, one `run.py` each. A sweep finishes only when
+3. Start all seven sweeps at once, one `run.py` each. A sweep finishes only when
    its slowest trial does, so running them one after another adds up their
    5-hour tails. These `-j` values fill 64 cores:
 
    ```bash
-   podman exec -d lh bash -lc 'cd /app/LeakyHammer_UserSys && .venv/bin/python -m leakyhammer.experiments.noise_sweep.run --config rrs_threshold_scaled -j 27 > results/noise_sweep/rrs_threshold_scaled.log 2>&1'
-   podman exec -d lh bash -lc 'cd /app/LeakyHammer_UserSys && .venv/bin/python -m leakyhammer.experiments.noise_sweep.run --config srs_low_threshold_scaled -j 27 > results/noise_sweep/srs_low_threshold_scaled.log 2>&1'
+   podman exec -d lh bash -lc 'cd /app/LeakyHammer_UserSys && .venv/bin/python -m leakyhammer.experiments.noise_sweep.run --config rrs_threshold_scaled -j 18 > results/noise_sweep/rrs_threshold_scaled.log 2>&1'
+   podman exec -d lh bash -lc 'cd /app/LeakyHammer_UserSys && .venv/bin/python -m leakyhammer.experiments.noise_sweep.run --config rrs_low_threshold_scaled -j 18 > results/noise_sweep/rrs_low_threshold_scaled.log 2>&1'
+   podman exec -d lh bash -lc 'cd /app/LeakyHammer_UserSys && .venv/bin/python -m leakyhammer.experiments.noise_sweep.run --config srs_low_threshold_scaled -j 18 > results/noise_sweep/srs_low_threshold_scaled.log 2>&1'
    podman exec -d lh bash -lc 'cd /app/LeakyHammer_UserSys && .venv/bin/python -m leakyhammer.experiments.noise_sweep.run --config rrs_threshold -j 3 > results/noise_sweep/rrs_threshold.log 2>&1'
    podman exec -d lh bash -lc 'cd /app/LeakyHammer_UserSys && .venv/bin/python -m leakyhammer.experiments.noise_sweep.run --config srs_low_threshold -j 3 > results/noise_sweep/srs_low_threshold.log 2>&1'
    podman exec -d lh bash -lc 'cd /app/LeakyHammer_UserSys && .venv/bin/python -m leakyhammer.experiments.noise_sweep.run --config srs_threshold -j 2 > results/noise_sweep/srs_threshold.log 2>&1'
@@ -130,11 +133,11 @@ built (see the top-level README). With Docker, write `docker` for `podman`.
    ```
 
    Each line prints an ID and returns at once; the sweeps keep running in the
-   container after the terminal closes. On a machine with 100 or more cores
-   (and 3 GB of RAM per simulation), use `-j 100` for the two `_scaled` sweeps,
-   16 for the two fixed-window ones and 8 for the last two. Halve every value
-   to leave a shared 64-core machine half free; the rerun then takes about
-   12 hours.
+   container after the terminal closes. On a machine with 250 cores (and 3 GB
+   of RAM per simulation), use `-j 72` for the three `_scaled` sweeps, 12 for
+   the two fixed-window ones and 4 for the last two. Halve every value to
+   leave a shared 64-core machine half free; the rerun then takes about
+   18 hours.
 
 4. A minute later, check that the simulations started. This prints how many
    are running, 64 with the values above:
@@ -172,6 +175,7 @@ built (see the top-level README). With Docker, write `docker` for `podman`.
 
    ```bash
    podman exec lh bash -lc 'cd /app/LeakyHammer_UserSys && .venv/bin/python -m leakyhammer.experiments.noise_sweep.plot --config rrs_threshold_scaled --no-figures --table-figure'
+   podman exec lh bash -lc 'cd /app/LeakyHammer_UserSys && .venv/bin/python -m leakyhammer.experiments.noise_sweep.plot --config rrs_low_threshold_scaled --no-figures --table-figure'
    podman exec lh bash -lc 'cd /app/LeakyHammer_UserSys && .venv/bin/python -m leakyhammer.experiments.noise_sweep.plot --config srs_low_threshold_scaled --no-figures --table-figure'
    ```
 

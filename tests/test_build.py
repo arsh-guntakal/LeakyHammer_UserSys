@@ -73,6 +73,21 @@ def test_legacy_names_follow_the_original_artifacts_scheme() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("variant", ["srs_low", "rrs_low"])
+def test_low_floor_variants_build_rrs_programs_with_a_1500_ns_floor(
+    variant: str,
+) -> None:
+    """The *_low variants compile RRS's programs with a 1.5 us swap floor."""
+    targets = build.targets()
+    for role in ("sender", "receiver"):
+        low, rrs = targets[f"{variant}_{role}"], targets[f"rrs_{role}"]
+        assert low.source == rrs.source
+        assert low.legacy_name == rrs.legacy_name
+        assert "-DRRS_SWAP_CAP_NS=1500" in low.flags
+        assert not any("RRS_SWAP_CAP_NS" in f for f in rrs.flags)
+
+
+@pytest.mark.unit
 def test_noise_generator_builds_with_werror() -> None:
     """The noise generator keeps the strict -Werror build it always had."""
     assert "-Werror" in build.targets()["mr_noise"].flags

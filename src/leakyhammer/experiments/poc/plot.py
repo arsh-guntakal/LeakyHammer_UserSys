@@ -49,6 +49,7 @@ _COUNTS = {
     "rrs": _SWAPS,
     "srs": _SWAPS,
     "srs_low": _SWAPS,
+    "rrs_low": _SWAPS,
 }
 """Defenses whose receiver reports a count per window ("<n> RFMs/SWAPs").
 

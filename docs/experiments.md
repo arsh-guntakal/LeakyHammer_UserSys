@@ -45,8 +45,9 @@ variants:
 - Provided configs: `default` (the full 68-run matrix), `quick` (17 runs),
   `dream_threshold` (T_TH sweep, 80 runs), `rrs_threshold` (T_S sweep at a
   fixed window, 112 runs), `rrs_threshold_scaled` (the same with the window
-  scaled to T_S, 112 runs), and the same pair for SRS, `srs_low_threshold`
-  and `srs_low_threshold_scaled`.
+  scaled to T_S, 112 runs), `rrs_low_threshold_scaled` (the scaled sweep with
+  a receiver that also counts single swaps, 112 runs), and the same pair for
+  SRS, `srs_low_threshold` and `srs_low_threshold_scaled`.
 - `txn_period_ns` changes the window per transmitted bit (and the noise
   generator's run time with it). It is part of the variant's name and is
   recorded in each result's `params`.

@@ -563,6 +563,18 @@ def test_scaled_sweep_differs_from_the_fixed_one_only_in_window(
 
 
 @pytest.mark.unit
+def test_rrs_low_sweep_differs_from_the_rrs_one_only_in_receiver() -> None:
+    """rrs_low_threshold_scaled re-measures rrs_threshold_scaled's points."""
+    rrs = ns.load_config("rrs_threshold_scaled")
+    low = ns.load_config("rrs_low_threshold_scaled")
+    assert {v.defense for v in low.variants} == {"rrs_low"}
+    assert [(v.overrides, v.window_ns) for v in low.variants] == [
+        (v.overrides, v.window_ns) for v in rrs.variants
+    ]
+    assert (low.patterns, low.msg_bytes) == (rrs.patterns, rrs.msg_bytes)
+
+
+@pytest.mark.unit
 def test_rrs_and_srs_threshold_sweeps_measure_the_same_points() -> None:
     """The RRS and SRS sweeps use the same thresholds and table sizes."""
 
