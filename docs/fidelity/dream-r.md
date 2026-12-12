@@ -118,22 +118,30 @@ to add more. `attacks/dream_r/` is a receiver built around this: a single probe
 row, so the row policy's own cap (16 column accesses) is what paces its
 activation rate, far below that self-saturating ceiling.
 
-Measured with `noise_sweep --config dream_r_channel` (baseline, 4 patterns of
-100 bytes, `dream_r.yaml`'s T_RH 1024):
+Measured with `noise_sweep --config dream_r_channel` (4 patterns of 100 bytes,
+`dream_r.yaml`'s T_RH 1024; "noise" is the RFM noise generator's rates, reused
+here since DREAM-R has none of its own):
 
-| Pattern | BER |
-|---|---|
-| 0x00 | 0.194 |
-| 0x55 | 0.030 |
-| 0xAA | 0.035 |
-| 0xFF | 0.095 |
+| Pattern | Baseline BER | Noise 200 | Noise 263 | Noise 325 |
+|---|---|---|---|---|
+| 0x00 | 0.194 | 0.000 | 0.000 | 0.000 |
+| 0x55 | 0.030 | 0.049 | 0.064 | 0.065 |
+| 0xAA | 0.035 | 0.040 | 0.046 | 0.054 |
+| 0xFF | 0.095 | 0.126 | 0.134 | 0.174 |
+| Mean BER | 0.088 | 0.054 | 0.061 | 0.073 |
+| Capacity (Kbps) | 27.2 | 33.4 | 32.0 | 29.8 |
 
-Mean BER 0.088, raw rate 47.8 Kbps, capacity 27.2 Kbps (for comparison: RFM is
-about 46.7 Kbps and PRAC about 13.5 Kbps under the same measure). 0x00's higher
-error is false "1"s in quiet windows; the threshold is calibrated from only the
-8+8-window training preamble, and the baseline rate it is set against (the row
-policy's own periodic close) looks to drift a little over a long run. The
-threshold is not re-calibrated mid-message, unlike the other receivers here.
+Raw rate 47.8 Kbps throughout (for comparison: RFM is about 46.7 Kbps and PRAC
+about 13.5 Kbps under the same measure). The noise capacity falls as the rate
+rises, as expected, but every noise rate's capacity is *higher* than the
+baseline's, because of 0x00: it has the highest baseline error (false "1"s in
+quiet windows) and a perfect score under every noise rate. The threshold is
+calibrated once, from an 8+8-window training preamble, and not re-calibrated
+mid-message; the baseline rate it is set against (the row policy's own
+periodic close) looks to drift over the baseline's longer, quieter run in a way
+the noise runs' extra background traffic happens to counteract. This reads as
+a receiver design weakness (a single calibration point against a rate that can
+drift), not a property of the defense, and is not explained further here.
 
 `latency_histogram --config default` (`dream_r_channel[overlap]`, the same bank
 index as the sender in a different bank group) confirms it independently of the
