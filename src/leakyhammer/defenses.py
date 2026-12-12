@@ -163,6 +163,21 @@ DEFENSES: Dict[str, Defense] = {
             attack_dir="rfm",
             legacy_stem="rfm",
         ),
+        # DREAM-R's own covert channel: a sender hammering bank group 7, bank
+        # index 3, and a receiver probing a single row of bank group 6, the
+        # same bank index. A DRFMsb round is unconditional across the 8 banks
+        # of a bank index, so the receiver is stalled by rounds the sender
+        # triggers, not only its own; see attacks/dream_r/dream_r_attack.hh.
+        Defense(
+            name="dream_r_channel",
+            config_file="dream_r.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="",
+            plugin_impl="DREAMR",
+            roles=("sender", "receiver"),
+            attack_dir="dream_r",
+        ),
         # TPRAC is PRAC plus timing-based RFMs, attacked with PRAC's programs
         # unchanged (same sources, same embedded paths), so any difference
         # from PRAC is the defense's.

@@ -1,0 +1,12 @@
+# DREAM-R's own covert channel (not DREAM-C): a sender hammering bank group
+# 7, bank index 3, and a receiver reading a single row of bank group 6, the
+# same bank index, so a group-wide DRFMsb round the sender triggers stalls
+# the receiver too (see attacks/dream_r/dream_r_attack.hh). Baseline only
+# first (8 runs); add "noise: true" for the noise-rate runs once this is
+# measured.
+patterns: ["0x00", "0x55", "0xAA", "0xFF"]
+msg_bytes: 100
+baseline: true
+noise: false
+variants:
+  - defense: dream_r_channel

@@ -16,7 +16,7 @@ This is how to tell a channel that is *closed* from an attack that is
 - `rfm` is the positive control. Its stall is visible, so if the tool shows no
   difference for it, the tool (or the probe placement) is wrong, and no other
   row of the table means anything.
-- `rrs` and `dream` are the cases in question. See `docs/attack-validity.md`
+- `rrs`, `dream` and `dream_r_channel` are the cases in question. See `docs/attack-validity.md`
   for what the numbers have shown so far.
 
 ## Run it

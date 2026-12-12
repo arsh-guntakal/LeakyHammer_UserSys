@@ -54,8 +54,14 @@ Measured with the `default` config (mean probes per window; slow = >= 250 ns):
 | RRS, 2048 spread rows | -0.40 |
 | DREAM-C, default threshold | +1.20 |
 | DREAM-C, threshold 8 | +3.77 |
+| DREAM-R, same bank index as the sender | +1.30 |
+| DREAM-R, a different bank index | -0.02 |
 
-RFM and DREAM-C are visible. The RRS evidence is inconclusive: no excess of slow
+RFM, DREAM-C and DREAM-R are visible; DREAM-R only once the receiver avoids
+cycling through many rows of its own bank (see `docs/fidelity/dream-r.md`), and
+its negative control (a different bank index) is the clean kind of null result
+this diagnostic is for: the channel is specific to sharing the sender's bank
+index, not a generic artifact of the probe design. The RRS evidence is inconclusive: no excess of slow
 probes, though the receiver does complete fewer probes in windows of 1, which
 is contention and not a swap. The RRS code was left as it was; this does not
 show that the channel is closed or open.
