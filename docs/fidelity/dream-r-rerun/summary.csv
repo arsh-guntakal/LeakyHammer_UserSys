@@ -1,0 +1,13 @@
+variant,noise_rate_ns,ber_all,ber_alternating,capacity_kbps,drfmsb_commands
+dream_r,0,0.324,0.272,4.6,40736
+dream_r,600,0.321,0.319,4.7,47480
+dream_r,325,0.309,0.289,5.4,51952
+dream_r,200,0.3,0.296,5.9,57840
+dream_r,100,0.302,0.286,5.8,68200
+dream_r_atm_threshold1000000000_mint_window100000000,0,0.5,0.5,0.0,0
+dream_r_atm_threshold1000000000_mint_window100000000,600,0.5,0.5,0.0,0
+dream_r_atm_threshold1000000000_mint_window100000000,325,0.5,0.5,0.0,0
+dream_r_atm_threshold1000000000_mint_window100000000,200,0.5,0.5,0.0,0
+dream_r_atm_threshold1000000000_mint_window100000000,100,0.5,0.5,0.0,0
+nomitig,0,0.5,0.5,0.0,
+rfm,0,0.177,0.139,16.3,
