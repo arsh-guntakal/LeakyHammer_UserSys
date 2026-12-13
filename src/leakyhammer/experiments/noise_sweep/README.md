@@ -42,6 +42,7 @@ for your own scheduler.
 | `default` | 68 | PRAC, RFM, DREAM-C, RRS; 4 data patterns; baseline + noise |
 | `quick` | 17 | the same defenses, one data pattern |
 | `dream_threshold` | 80 | DREAM-C's threshold `T_TH` in 40/62/125/250/500 |
+| `dream_r_channel` | 16 | DREAM-R's own covert channel (`attacks/dream_r/`), 4 patterns, baseline + noise |
 | `rrs_threshold` | 32 | RRS's swap threshold in 40/50 |
 | `srs_threshold` | 32 | SRS's swap threshold in 40/50, RRS's receiver |
 | `srs_low_threshold` | 32 | the same, with a receiver that accepts a single swap's stall |

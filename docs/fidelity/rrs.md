@@ -141,10 +141,9 @@ from leakyhammer import sim
 from leakyhammer.defenses import get_defense
 
 rows = 8  # 1, 2, 8 and 64 in the table
-audit = dataclasses.replace(
-    get_defense("audit"), config_file="rrs.yaml", poc_options=f"{rows} 900000 1"
-)
-log = sim.poc(audit, Path("audit_out")).run()
+audit = dataclasses.replace(get_defense("audit"), config_file="rrs.yaml")
+# One process with two threads, each hammering `rows` rows.
+log = sim.hammer(audit, Path("audit_out"), rows, 900000, 1, 2).run()
 # read rss_num_swaps, rss_audit_max_row and rss_audit_max_victim from the log
 ```
 

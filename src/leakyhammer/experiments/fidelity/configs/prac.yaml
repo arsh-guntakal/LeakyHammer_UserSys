@@ -1,0 +1,25 @@
+# PRAC. A stress hammer (2, 16 and 128 rows of one bank per thread, round-robin,
+# from two threads, 900,000 accesses each, which is four refresh windows) with PRAC
+# on and with PRAC's counters running but never alerting, and one proof of
+# concept with the plugin's debug output on to replay the back-off protocol.
+defense: prac
+plugin: PRAC
+threshold_param: abo_threshold
+threshold: 995
+# No row ever reaches this: the counters run but nothing is mitigated.
+off_threshold: 1000000
+# ABO_ACT: the spec lets a row gain up to three activations after the alert.
+bound_slack: 3
+peak_counter: prac_peak_count
+protocol: abo
+rows: [2, 16, 128]
+accesses: 900000
+stride: 1
+threads: 2
+# The timeline: one thread hammering five rows two apart, so no hammered row
+# is another's victim. A recovery mitigates four rows per bank, so the fifth
+# waits for the next back-off; 5,600 accesses end shortly after it.
+timeline_rows: 5
+timeline_threads: 1
+timeline_accesses: 5600
+timeline_stride: 2

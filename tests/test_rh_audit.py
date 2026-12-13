@@ -89,3 +89,23 @@ def test_the_maximum_is_kept_after_a_mitigation(drive: Driver) -> None:
     out = drive(["act 0 5"] * 9 + ["mit 0 5"] + ["act 0 5"] * 2 + ["max"])
     assert out[0][1] == "9"
     assert out[0][3] == "9"
+
+
+@pytest.mark.integration
+def test_the_current_maximum_rises_and_falls_with_mitigations(
+    drive: Driver,
+) -> None:
+    """The highest count falls to the runner-up when its row clears."""
+    out = drive(
+        ["act 0 5"] * 5
+        + ["act 1 9"] * 3
+        + ["cur", "mit 0 5", "cur", "act 1 9", "cur", "window", "cur", "max"]
+    )
+    assert [o for o in out if o[0] == "cur"] == [
+        ["cur", "5"],
+        ["cur", "3"],
+        ["cur", "4"],
+        ["cur", "0"],
+    ]
+    # The peak ever reached is unaffected by the fall.
+    assert out[-1][1] == "5"

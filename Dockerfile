@@ -24,6 +24,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y \
     build-essential=12.8ubuntu1.1 \
     g++-10=10.5.0-1ubuntu1~20.04 \
+    gfortran=4:9.3.0-1ubuntu2 \
     gcc-10-base:amd64=10.5.0-1ubuntu1~20.04 \
     wget=1.20.3-1ubuntu2.1 \
     curl=7.68.0-1ubuntu2.25 \

@@ -1,0 +1,17 @@
+# DREAM-C at a RowHammer threshold of 1,024: the counter threshold is half of
+# it (512) and the vertical sharing is 8, the paper's pairing for the largest
+# threshold it studies (gangs of 256 rows, a table of 8,192 counters per rank).
+# The workloads are those of the DREAM-R timeline. The auditor forgets counts at
+# the plugin's reset period (32 ms), which no run reaches.
+defense: dream_k8
+label: DREAM-C
+overrides:
+  threshold: 512
+  vertical_sharing: 8
+benchmark: mcf_r
+max_insts: 75000000
+rows: [1, 2, 16, 256]
+accesses: 150000
+stride: 1
+trace_ns: 5000
+window_ns: 32000000

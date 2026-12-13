@@ -40,12 +40,23 @@ def legacy_name(defense: str, role: str) -> str:
         "receiver": f"rowhammer-{defense}-receiver",
         "poc_sender": f"{defense}-poc-sender",
         "poc_receiver": f"{defense}-poc-receiver",
+        "hammer": f"{defense}-hammer",
+        "probe": f"{defense}-probe",
     }[role]
     return f"{stem}.cc"
 
 
 BASE_FLAGS = ("-static", "-g", "-Wall", "-O3")
 """Compiler flags used for every program."""
+
+THREAD_FLAGS = (
+    "-pthread",
+    "-Wl,--whole-archive",
+    "-lpthread",
+    "-Wl,--no-whole-archive",
+)
+"""Extra flags of a program that starts threads. A static glibc before 2.34
+needs all of libpthread linked, or "pthread_create" crashes at run time."""
 
 
 @dataclass(frozen=True)
@@ -90,7 +101,11 @@ def targets() -> Dict[str, Target]:
                 name,
                 source,
                 legacy_name(defense.legacy_stem or defense.name, role),
-                flags=(*BASE_FLAGS, *(f"-D{d}" for d in defense.defines)),
+                flags=(
+                    *BASE_FLAGS,
+                    *(THREAD_FLAGS if role in ("hammer", "probe") else ()),
+                    *(f"-D{d}" for d in defense.defines),
+                ),
                 common_dir=defense.source_dir if own_library else COMMON_DIR,
             )
     found["mr_noise"] = Target(

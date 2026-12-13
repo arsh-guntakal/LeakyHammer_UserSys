@@ -14,3 +14,8 @@ variants:
   # Its sender starts at 1.5 ms, after the receiver has mapped its rows.
   - {defense: dream, probe_rows: 2048, first_row: 0, bank_group: 7, bank: 3, sync_ns: 1500000}
   - {defense: dream, overrides: {threshold: 8}, probe_rows: 2048, first_row: 0, bank_group: 7, bank: 3, sync_ns: 1500000}
+  # DREAM-R: a single probe row sharing the sender's bank index (a member of
+  # its DRFMsb group, bank group 6 instead of 7), and, as a negative control,
+  # the same single row in a bank NOT sharing that index (bank 0).
+  - {defense: dream_r_channel, tag: overlap, probe_rows: 1, first_row: 20000, bank_group: 6, bank: 3}
+  - {defense: dream_r_channel, tag: disjoint, probe_rows: 1, first_row: 20000, bank_group: 6, bank: 0}

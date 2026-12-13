@@ -18,6 +18,7 @@
 #pragma once
 
 #include <algorithm>
+#include <map>
 #include <unordered_map>
 #include <vector>
 
@@ -31,6 +32,8 @@ class RhAudit {
     void activate(int bank, int row) {
       auto& counts = m_counts[bank];
       int c = ++counts[row];
+      if (c > 1) forget(c - 1);
+      m_rows_at[c]++;
       m_max_row = std::max(m_max_row, c);
       // Both neighbors of the row see the new activation.
       for (int victim : {row - 1, row + 1}) {
@@ -47,6 +50,7 @@ class RhAudit {
       auto it = m_counts[bank].find(row);
       if (it != m_counts[bank].end()) {
         m_row_at_mitigation = std::max(m_row_at_mitigation, it->second);
+        if (it->second > 0) forget(it->second);
         it->second = 0;
       }
       m_mitigations++;
@@ -55,6 +59,7 @@ class RhAudit {
     // A refresh window ended: every row's neighbors were refreshed.
     void new_window() {
       for (auto& bank : m_counts) bank.clear();
+      m_rows_at.clear();
     }
 
     int count(int bank, int row) const {
@@ -63,6 +68,12 @@ class RhAudit {
     }
     int exposure_of(int bank, int victim) const {
       return count(bank, victim - 1) + count(bank, victim + 1);
+    }
+
+    // The highest count any row has right now (it falls when that row is
+    // mitigated), for drawing the count over time.
+    int current_max() const {
+      return m_rows_at.empty() ? 0 : m_rows_at.rbegin()->first;
     }
 
     // The largest number of activations any row had received unmitigated, and
@@ -75,7 +86,14 @@ class RhAudit {
     long mitigations() const { return m_mitigations; }
 
   private:
+    // A row left the count "c" (it was activated again or mitigated).
+    void forget(int c) {
+      auto it = m_rows_at.find(c);
+      if (--it->second == 0) m_rows_at.erase(it);
+    }
+
     std::vector<std::unordered_map<int, int>> m_counts;
+    std::map<int, long> m_rows_at;  // count -> rows holding it
     int  m_max_row = 0;
     int  m_max_victim = 0;
     int  m_row_at_mitigation = 0;

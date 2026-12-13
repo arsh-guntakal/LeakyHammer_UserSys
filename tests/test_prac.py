@@ -115,7 +115,8 @@ used before PRAC's were assigned instead of raised, as a config override."""
 class Runs:
     """PRAC proof-of-concept logs, each with the plugin's debug output on.
 
-    - default: the tracked config (threshold 128).
+    - default: threshold 128, the value the tracked config had before it moved
+      to 995; the runs below set their thresholds explicitly.
     - low: threshold 64.
     - never: a threshold no row reaches.
     - speed_bin_timing: the default with the speed bin's tRAS, tWR and tRTP,

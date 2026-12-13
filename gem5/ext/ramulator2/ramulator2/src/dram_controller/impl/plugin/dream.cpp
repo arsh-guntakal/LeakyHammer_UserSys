@@ -46,6 +46,8 @@
 //                     the DRFM rate limit (paper §6.3: 18 entries per
 //                     sub-channel, holding group IDs; a group mitigated within
 //                     the last two tREFI is not mitigated again). 0 disables it.
+//   audit_trace_ns    Every this many ns, print the highest count any row has (the
+//                     auditor's "MAXROW" line); 0 prints nothing.
 //   seed              Determinism for the per-bank XOR masks.
 //   debug             Print verbose threshold-hit / config messages.
 //   gang_size         Back-compat alias from the old YAML. We just sanity-check
@@ -106,6 +108,9 @@ class DREAM : public IControllerPlugin, public Implementation {
     std::unique_ptr<RhAudit> m_audit;
     int m_DRFMab_cmd_id = -1;
     long m_window_clk = 0;
+    long m_audit_trace_ns  = 0;
+    long m_audit_trace_clk = 0;
+    int  m_interval_peak   = 0;
     int m_DRFMab_req_id = -1;
     int m_rank_level = -1;
     int m_bank_level = -1;
@@ -119,6 +124,7 @@ class DREAM : public IControllerPlugin, public Implementation {
       m_cfg.seed             = param<int>("seed").default_val(42);
       m_cfg.rmaq_entries     = param<int>("rmaq_entries").default_val(18);
       m_is_debug             = param<bool>("debug").default_val(false);
+      m_audit_trace_ns       = param<int>("audit_trace_ns").default_val(0);
 
       std::string g = param<std::string>("grouping").default_val(std::string("random"));
       if (g == "random" || g == "Random" || g == "RANDOM") {
@@ -197,6 +203,7 @@ class DREAM : public IControllerPlugin, public Implementation {
       register_stat(s_audit_at_mitigation).name("dream_audit_at_mitigation");
       m_audit = std::make_unique<RhAudit>(m_cfg.ranks * m_cfg.banks_per_rank);
       m_window_clk = (long) m_reset_period_ns * 1000L / m_dram->m_timing_vals("tCK_ps");
+      m_audit_trace_clk = m_audit_trace_ns * 1000L / m_dram->m_timing_vals("tCK_ps");
 
       // Always printed (not gated on debug) so guest-side runs can be checked
       // against the simulator's view of the random grouping.
@@ -241,7 +248,16 @@ class DREAM : public IControllerPlugin, public Implementation {
         }
       });
 
-      if (m_window_clk > 0 && m_clk % m_window_clk == 0) m_audit->new_window();
+      if (m_window_clk > 0 && m_clk % m_window_clk == 0) {
+        m_audit->new_window();
+        m_interval_peak = 0;
+      }
+      if (m_audit_trace_clk > 0 && m_clk % m_audit_trace_clk == 0) {
+        std::cout << "[Ramulator::DREAM] MAXROW clk=" << m_clk
+                  << " cur=" << m_audit->current_max()
+                  << " peak=" << m_interval_peak << std::endl;
+        m_interval_peak = m_audit->current_max();
+      }
 
       if (!request_found) return;
 
@@ -280,6 +296,7 @@ class DREAM : public IControllerPlugin, public Implementation {
       m_audit->activate(rank * m_cfg.banks_per_rank + bank_in_rank, row);
       s_audit_max_row = m_audit->max_row();
       s_audit_max_victim = m_audit->max_victim();
+      m_interval_peak = std::max(m_interval_peak, m_audit->current_max());
       if (m_is_debug) {
         std::cout << "[Ramulator::DREAM] ACT rank=" << rank
                   << " bank=" << bank_in_rank << " row=" << row

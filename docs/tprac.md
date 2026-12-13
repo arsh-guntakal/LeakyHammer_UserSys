@@ -24,7 +24,7 @@ data.
   without its optional targeted-refresh path, which their TPRAC configurations
   leave off. The RFMs go through `priority_send`, like refreshes.
 - `gem5/configs/rhsc/ramulator/tprac.yaml` is `prac.yaml` plus the TPRAC plugin,
-  so the PRAC plugin, the controller and `abo_threshold: 128` are the ones PRAC
+  so the PRAC plugin, the controller and `abo_threshold: 995` are the ones PRAC
   is measured with (`tests/test_defenses.py` checks this). The PRAC plugin
   already resets the top row of each bank on any RFMab it sees, and still raises
   an ABO if a counter reaches the threshold anyway.

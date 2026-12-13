@@ -1,0 +1,20 @@
+# DREAM-R's latency probe, idle against hammered, at a RowHammer threshold of
+# 1,024. The probe repeats a single row rather than cycling through many: with
+# 128 rows (the setting every other defense in this experiment uses) the
+# probe's own traffic alone saturates its own bank's MINT window on nearly
+# every possible one, leaving no room for the hammer's activity to add more,
+# so idle and hammered (and overlap) all look the same; see
+# "docs/fidelity/dream-r.md"'s "A covert channel" section. DREAM-R's DRFMsb
+# also only stalls the banks that share the triggering bank's index, so the
+# probe also runs from the hammer's own bank index (overlap), where the
+# mitigation is actually visible; the ordinary "hammered" case (disjoint)
+# still looks like idle, and both are drawn so the difference is not hidden.
+# 6,000 accesses is about 0.8 ms.
+accesses: 6000
+probe_rows: 1
+hammer_rows: 2
+stride: 2
+defenses:
+  - name: dream_r
+    label: DREAM-R
+    overlap: true

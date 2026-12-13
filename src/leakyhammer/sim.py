@@ -181,7 +181,9 @@ def effective_config(
 
     A key names a parameter of the defense's own plugin ("threshold"), or, as
     "<Plugin>.<parameter>", of another plugin in the same config
-    ("PRAC.abo_threshold" for TPRAC, whose threshold belongs to PRAC).
+    ("PRAC.abo_threshold" for TPRAC, whose threshold belongs to PRAC). "debug"
+    is always accepted, though the tracked configs omit it: every plugin reads
+    it, and it must not be a tracked setting.
     """
     if not overrides:
         return defense.config_path
@@ -209,7 +211,7 @@ def effective_config(
                 f"Expected one {impl} plugin in {defense.config_path}, "
                 f"found {len(matches)}"
             )
-        unknown = sorted(set(values) - set(matches[0]))
+        unknown = sorted(set(values) - set(matches[0]) - {"debug"})
         if unknown:
             raise ValueError(
                 f"{impl} has no parameter(s) {unknown}; "
@@ -285,6 +287,68 @@ def poc(
     )
 
 
+def hammer(
+    defense: Defense,
+    out_dir: Path,
+    rows: int,
+    accesses: int,
+    stride: int,
+    threads: int,
+    config_overrides: Optional[Mapping[str, Any]] = None,
+) -> Simulation:
+    """Returns a simulation of the stress-test hammer under a Ramulator config.
+
+    One process with "threads" threads, each on its own CPU, each activating
+    "rows" rows of one bank round-robin "accesses" times. The Ramulator
+    config is the "defense"'s (the "audit" harness borrows another defense's).
+    """
+    out_dir = Path(out_dir)
+    config = effective_config(defense, out_dir, config_overrides)
+    programs = [defense.hammer]
+    options = [f"{rows} {accesses} {stride} {threads}"]
+    return Simulation(
+        _gem5_command(out_dir, threads, config, programs, options),
+        out_dir,
+        config,
+        programs,
+        _cwd(),
+    )
+
+
+def probe(
+    defense: Defense,
+    out_dir: Path,
+    hammer_rows: int,
+    accesses: int,
+    probe_rows: int,
+    stride: int,
+    config_overrides: Optional[Mapping[str, Any]] = None,
+    probe_bank: int = 0,
+) -> Simulation:
+    """Returns a simulation of the latency probe, hammered or idle.
+
+    One thread times "accesses" flushed loads over "probe_rows" rows of one
+    bank; a second hammers "hammer_rows" rows of another bank until the probe
+    finishes, or, with zero, does nothing. Both runs use two CPUs, so they
+    differ only in the hammering. The probe is in bank 0 of its bank group, or
+    in "probe_bank" (3 is the hammer's own bank index).
+    """
+    out_dir = Path(out_dir)
+    config = effective_config(defense, out_dir, config_overrides)
+    programs = [defense.probe]
+    options = [f"{hammer_rows} {accesses} {probe_rows} {stride}"]
+    # The default adds no argument, so the guest's stack is as it was.
+    if probe_bank:
+        options[0] += f" {probe_bank}"
+    return Simulation(
+        _gem5_command(out_dir, 2, config, programs, options),
+        out_dir,
+        config,
+        programs,
+        _cwd(),
+    )
+
+
 def sender_only(
     defense: Defense,
     pattern: str,
@@ -322,3 +386,33 @@ def latency_profile(defense: Defense, out_dir: Path) -> Simulation:
         programs,
         _cwd(),
     )
+
+
+def program(
+    config_path: Path,
+    binary: Path,
+    args: str,
+    out_dir: Path,
+    max_insts: int,
+    stdin: str = "",
+) -> Simulation:
+    """Returns a simulation running one ordinary program on one CPU.
+
+    The program is started as "./<name>" from its own directory, which must
+    hold its input files, and the run stops after "max_insts" committed
+    instructions, so every run of a benchmark does the same amount of work
+    whatever the memory system is. "config_path" is any Ramulator2 config,
+    including one without a defense. "stdin" names a file beside the program
+    for it to read as standard input.
+    """
+    out_dir = Path(out_dir)
+    command = _gem5_command(out_dir, 1, config_path, [binary], [args])
+    # The binaries-directory override does not apply: inputs sit beside it.
+    command = [
+        f"--cmd=./{binary.name}" if a.startswith("--cmd=") else a
+        for a in command
+    ]
+    command.append(f"--maxinsts={max_insts}")
+    if stdin:
+        command.append(f"--input={stdin}")
+    return Simulation(command, out_dir, config_path, [binary], binary.parent)

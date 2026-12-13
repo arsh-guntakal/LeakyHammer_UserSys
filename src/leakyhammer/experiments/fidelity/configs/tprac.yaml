@@ -1,0 +1,27 @@
+# TPRAC. So far only the timeline: one thread hammering five rows two apart
+# while the plugin issues an RFMab every 6,070 ns (the paper's window for a
+# RowHammer threshold of 1,024, paired with a back-off threshold of 995). There
+# is no stress-hammer sweep or protocol replay yet: "rows" is empty and
+# "protocol" is "none", and the values of the keys that only those use are
+# placeholders.
+defense: tprac
+plugin: PRAC
+threshold_param: abo_threshold
+threshold: 995
+off_threshold: 1000000
+bound_slack: 3
+peak_counter: prac_peak_count
+protocol: none
+rows: []
+accesses: 1
+stride: 1
+threads: 1
+# 600 accesses of five rows take about 75 us, a dozen windows: each RFM resets
+# one row, so every row is reset a couple of times.
+timeline_rows: 5
+timeline_threads: 1
+timeline_accesses: 600
+timeline_stride: 2
+timeline_kind: tb_rfm
+timeline_overrides:
+  TPRAC.tb_rfm_window_ns: 6070

@@ -15,7 +15,7 @@ RUNS = {
     "para": {"tracker": "para", "para_p_inv": 16},
     "para_low_atm": {"tracker": "para", "para_p_inv": 40, "atm_threshold": 4},
 }
-"""Plugin overrides of the traced runs: the tracked configuration (MINT, W 99),
+"""Plugin overrides of the traced runs: the tracked configuration (MINT, W 50),
 MINT with a short window and a rate-limit queue, PARA, and PARA with an ATM
 threshold low enough that the sampled row is activated past it."""
 
@@ -131,12 +131,12 @@ def test_the_small_window_with_a_queue_skips_recently_sampled_rows(
 def test_the_model_uses_the_papers_drfmsb_time_and_derived_parameters(
     traces: Traces,
 ) -> None:
-    """A DRFMsb blocks its bank 240 ns; trh 2000 gives p = 1/99 and W = 99."""
+    """A DRFMsb blocks its bank 240 ns; trh 1024 gives p = 1/50 and W = 50."""
     config = traces["mint"][0]
     assert config.number("ndrfmsb") * config.number("tck_ps") == pytest.approx(
         DRFMSB_NS * 1000, abs=1000
     )
-    assert config.number("mint_window") == 99
+    assert config.number("mint_window") == 50
     assert config.number("atm_threshold") == 20
-    assert config.number("rmaq_entries") == 6
+    assert config.number("rmaq_entries") == 3
     assert traces["para"][0].number("atm_threshold") == 20

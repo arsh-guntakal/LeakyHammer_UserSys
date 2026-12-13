@@ -84,6 +84,16 @@ class Defense:
         """Returns the compiled proof-of-concept receiver program."""
         return paths.ATTACK_BIN_DIR / f"{self.name}_poc_receiver"
 
+    @property
+    def hammer(self: "Defense") -> Path:
+        """Returns the compiled multi-threaded hammering program."""
+        return paths.ATTACK_BIN_DIR / f"{self.name}_hammer"
+
+    @property
+    def probe(self: "Defense") -> Path:
+        """Returns the compiled latency probe (with an optional hammer)."""
+        return paths.ATTACK_BIN_DIR / f"{self.name}_probe"
+
 
 _PRAC_NOISE = (275, 475, 1075, 1975)
 """Endpoints (275, 1975) and the ~88%-intensity knee point (475)."""
@@ -97,9 +107,9 @@ DEFENSES: Dict[str, Defense] = {
         Defense(
             name="prac",
             config_file="prac.yaml",
-            txn_period_ns=25000,
+            txn_period_ns=100000,
             noise_rates=_PRAC_NOISE,
-            poc_options="25000 5 aa",
+            poc_options="100000 5 aa",
             poc_message="MICRO",
         ),
         Defense(
@@ -153,15 +163,30 @@ DEFENSES: Dict[str, Defense] = {
             attack_dir="rfm",
             legacy_stem="rfm",
         ),
+        # DREAM-R's own covert channel: a sender hammering bank group 7, bank
+        # index 3, and a receiver probing a single row of bank group 6, the
+        # same bank index. A DRFMsb round is unconditional across the 8 banks
+        # of a bank index, so the receiver is stalled by rounds the sender
+        # triggers, not only its own; see attacks/dream_r/dream_r_attack.hh.
+        Defense(
+            name="dream_r_channel",
+            config_file="dream_r.yaml",
+            txn_period_ns=20000,
+            noise_rates=_RFM_NOISE,
+            poc_options="",
+            plugin_impl="DREAMR",
+            roles=("sender", "receiver"),
+            attack_dir="dream_r",
+        ),
         # TPRAC is PRAC plus timing-based RFMs, attacked with PRAC's programs
         # unchanged (same sources, same embedded paths), so any difference
         # from PRAC is the defense's.
         Defense(
             name="tprac",
             config_file="tprac.yaml",
-            txn_period_ns=25000,
+            txn_period_ns=100000,
             noise_rates=_PRAC_NOISE,
-            poc_options="25000 5 aa",
+            poc_options="100000 5 aa",
             plugin_impl="TPRAC",
             poc_message="MICRO",
             attack_dir="prac",
@@ -266,45 +291,35 @@ DEFENSES: Dict[str, Defense] = {
                 "DREAM_DRFMAB_UPPER_NS=3800",
             ),
         ),
-        # PRAC and TPRAC attacked with a window of 100 us instead of 25 us. A
-        # sender needs about 20 us (threshold 481) or 43 us (995) of hammering
-        # to reach the threshold, so the 25 us window cannot trigger an alert
-        # there and says nothing about the defense.
+        # PRAC attacked with the window it had before the back-off threshold
+        # became 995 (a RowHammer threshold of 1024). A sender needs about 43 us
+        # of hammering to reach 995, so this window cannot raise an alert at
+        # the tracked threshold; it is kept as a control and to reproduce the
+        # older measurements, which used a threshold of 128.
         Defense(
-            name="prac_w100",
+            name="prac_w25",
             config_file="prac.yaml",
-            txn_period_ns=100000,
+            txn_period_ns=25000,
             noise_rates=_PRAC_NOISE,
-            poc_options="100000 5 aa",
-            poc_message="MICRO",
-            attack_dir="prac",
-            legacy_stem="prac",
-        ),
-        Defense(
-            name="tprac_w100",
-            config_file="tprac.yaml",
-            txn_period_ns=100000,
-            noise_rates=_PRAC_NOISE,
-            poc_options="100000 5 aa",
-            plugin_impl="TPRAC",
+            poc_options="25000 5 aa",
             poc_message="MICRO",
             attack_dir="prac",
             legacy_stem="prac",
         ),
         # Hammer harness, not a defense: it reuses prac.yaml only so the
-        # simulator has a valid Ramulator config. Its programs (attacks/audit)
-        # hammer N rows of one bank as fast as they can so that a defense's own
-        # counters can be audited; it is in this registry only so the build and
-        # run machinery treats them like any other. Experiments pick the
-        # defense under audit with overrides, and its attack parameters mean
-        # nothing as a covert channel.
+        # simulator has a valid Ramulator config. Its program (attacks/audit)
+        # hammers N rows of one bank from several threads as fast as it can so
+        # that a defense's own counters can be audited; it is in this registry
+        # only so the build and run machinery treats it like any other.
+        # Experiments pick the defense under audit with overrides, and its
+        # attack parameters mean nothing as a covert channel.
         Defense(
             name="audit",
             config_file="prac.yaml",
             txn_period_ns=20000,
             noise_rates=(),
-            poc_options="16 20000 1",
-            roles=("poc_sender", "poc_receiver"),
+            poc_options="",
+            roles=("hammer", "probe"),
         ),
         # SRS has no attack of its own; it runs RRS's programs, which hammer two
         # rows of one bank until the defense swaps them.

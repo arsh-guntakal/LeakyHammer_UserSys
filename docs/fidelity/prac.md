@@ -52,11 +52,26 @@ the channel-wide stall.
 
 | Parameter | Specified | Model |
 |---|---|---|
-| N_BO | a fraction (70 to 100%) of the RowHammer threshold | 128 (`abo_threshold`) |
+| N_BO | a fraction (70 to 100%) of the RowHammer threshold | 995 (`abo_threshold`), for a RowHammer threshold of 1,024; see below |
 | ABO_ACT | 3 activations, 180 ns | 180 ns, as a scheduler constraint |
 | N_mit (PRAC-N) | 1, 2 or 4 | 4 |
 | ABO_Delay | equal to N_mit | 4 |
 | tRFMab | 350 ns | 350 ns (560 clocks of 0.625 ns) |
+
+### Why N_BO is 995
+
+We model a RowHammer threshold T_RH of 1,024: the default of the TPRAC paper,
+which sweeps 128 to 4,096, and the "1K" modern chip of the Canpolat et al.
+analysis (whose chips run from 10K down to 1K today and 128, 64 and 20 in the
+future; the DREAM paper uses 500 to 4,000 and RRS and SRS 4,800). N_BO has to
+sit below T_RH, because a row keeps gaining activations after the alert: in
+the Canpolat analysis a row can gain 19 beyond the threshold with PRAC-4. The
+TPRAC authors' artifact pairs T_RH 1,024 with N_BO 995 (a margin of 29), and
+so does this model, which keeps PRAC and TPRAC comparable. Before this the
+tracked value was 128, which corresponded to no stated T_RH, and the attack
+window was 25 us; a sender needs about 43 us to reach 995, so PRAC and TPRAC
+are now attacked with a 100 us window (`prac_w25` keeps the old one). Numbers
+in this document and in `docs/experiments.md` measured at 128 say so.
 
 ## Timing
 
