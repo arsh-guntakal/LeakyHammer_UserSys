@@ -2,8 +2,9 @@
 
 import dataclasses
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import matplotlib.figure
 import pytest
 
 from leakyhammer import metrics, results, sim
@@ -245,6 +246,43 @@ def test_table_and_figure_are_drawn_from_four_traces(
     assert (
         batch / "analysis" / "prac-tprac-idle-vs-hammered.pdf"
     ).stat().st_size > 0
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_a_panel_drawn_last_does_not_widen_its_own_y_axis(
+    results_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tick outside the shared range once autoscaled only the last panel.
+
+    "set_yticks" after "set_ylim" can autoscale that one axis to fit a tick
+    outside the current view; with "sharey=True" that left the figure's last
+    panel (always the biggest-latency one, here overlap) on a wider y range
+    than the others, while they looked unchanged. Fails without calling
+    "set_yticks" before "set_ylim" on every panel.
+    """
+    config = dataclasses.replace(
+        _config(50),
+        defenses=(ivh.Case("dream_r", "DREAM-R", overlap=True),),
+    )
+    batch = results.batch_dir("idle_vs_hammered", "t")
+    for kind in (*ivh.CASES, ivh.OVERLAP):
+        spikes = {5: 600} if kind == ivh.OVERLAP else {}
+        monkeypatch.setattr(
+            sim.Simulation, "run", _fake_run(_probe_log(spikes=spikes))
+        )
+        ivh.run_trial(config, config.defenses[0], kind, batch)
+    records = ivhplot.load_records(config, batch)
+    seen: List[Tuple[float, float]] = []
+
+    def capture(
+        self: matplotlib.figure.Figure, *args: Any, **kwargs: Any
+    ) -> None:
+        seen.extend(ax.get_ylim() for ax in self.axes)
+
+    monkeypatch.setattr(matplotlib.figure.Figure, "savefig", capture)
+    ivhplot.plot_traces(config, records, Path("unused.pdf"))
+    assert len(set(seen)) == 1
 
 
 @pytest.mark.unit

@@ -58,8 +58,17 @@ four, at the same settings, in one taller investigation figure.
   bank's MINT window on nearly every window, idle or not, so no hammering
   case would show a difference; see "A covert channel" in
   `docs/fidelity/dream-r.md`. With one row, idle (134 slow accesses) and
-  hammered-disjoint (135) match, and hammered-overlap (174) clearly does not
-  — the same disjoint/overlap distinction described below.
+  hammered-disjoint (135) are close but not equal, and hammered-overlap (174)
+  is clearly not close to either. The lone extra slow access in disjoint is
+  real, not simulation noise: a control that hammers an unrelated bank with
+  the mitigation's threshold set unreachably high (so no extra commands are
+  issued at all) gives the exact same count idle or hammered. So disjoint's
+  hammer, even though its DRFMsb never targets the probe's bank, is still
+  issuing hundreds of extra commands that queue on the shared command bus and
+  very occasionally delay the probe — a real but roughly 40x weaker effect
+  than overlap's, through ordinary bus contention rather than the group-wide
+  stall. Overlap is the channel worth calling DREAM-R's covert channel; this
+  residual is the kind of signal any extra traffic leaves on a shared bus.
 
 ## DREAM-R's two hammered cases
 

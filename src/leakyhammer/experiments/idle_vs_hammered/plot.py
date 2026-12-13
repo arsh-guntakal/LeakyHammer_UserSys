@@ -124,8 +124,11 @@ def plot_traces(
                 latencies = records[trial_name(case.name, kind)]["latencies"]
                 ax.plot(latencies, color="#1f3a5f", linewidth=0.5)
                 ax.set_xlim(0, len(latencies))
-                ax.set_ylim(0, top * 1.35)
+                # Ticks outside the current view autoscale that axis alone;
+                # setting the limit last, on every panel, keeps a shared y
+                # axis (sharey) from drifting apart panel to panel.
                 ax.set_yticks([0, step, 2 * step])
+                ax.set_ylim(0, top * 1.35)
                 for side in ("top", "right"):
                     ax.spines[side].set_visible(False)
                 ax.tick_params(width=0.6, length=2.5)
