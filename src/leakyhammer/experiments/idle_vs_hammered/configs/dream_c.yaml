@@ -1,0 +1,17 @@
+# DREAM-C's latency probe, idle against hammered, at a RowHammer threshold of
+# 1,024: the counter threshold is half of 1,024 (512) with vertical sharing 8,
+# the paper's own pairing for the largest threshold it studies. Its DRFMab
+# mitigation stalls the whole rank, so unlike DREAM-R the probe does not need
+# to share the hammer's bank to see it. 6,000 accesses is about 0.8 ms; the
+# probe cycles through 128 rows, so none of them nears a threshold on its
+# own.
+accesses: 6000
+probe_rows: 128
+hammer_rows: 2
+stride: 2
+defenses:
+  - name: dream
+    label: DREAM-C
+    overrides:
+      DREAM.threshold: 512
+      DREAM.vertical_sharing: 8

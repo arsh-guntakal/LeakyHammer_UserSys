@@ -40,6 +40,27 @@ python -m leakyhammer.experiments.idle_vs_hammered.plot --config default
 One trial: `main --config default --defense tprac --case hammered`. Results go
 to `results/idle_vs_hammered/<batch>/`.
 
+## DREAM-R and DREAM-C, at T_RH 1024
+
+`dream_r.yaml` and `dream_c.yaml` are dedicated, paper-sized figures
+(`dream-r-idle-vs-hammered.pdf`, `dream-c-idle-vs-hammered.pdf`), both at the
+appendix's RowHammer threshold of 1,024 (DREAM-R's own `trh: 1024`; DREAM-C at
+T_TH 512, vertical sharing 8, the paper's pairing for that threshold).
+`all_defenses.yaml` draws the same two defenses again alongside the other
+four, at the same settings, in one taller investigation figure.
+
+- **DREAM-C** probes 128 rows, like every other defense: its DRFMab stalls the
+  whole rank, so the probe sees it (idle: 0 mitigations, longest access 431
+  ns; hammered: 10 mitigations, longest access 3,729 ns) regardless of where
+  it sits.
+- **DREAM-R** probes a single, repeated row instead. With 128 rows (what every
+  other defense here uses) the probe's own traffic alone drives its own
+  bank's MINT window on nearly every window, idle or not, so no hammering
+  case would show a difference; see "A covert channel" in
+  `docs/fidelity/dream-r.md`. With one row, idle (134 slow accesses) and
+  hammered-disjoint (135) match, and hammered-overlap (174) clearly does not
+  — the same disjoint/overlap distinction described below.
+
 ## DREAM-R's two hammered cases
 
 A DRFMsb stalls the banks of one bank index, one in each bank group, so a probe
