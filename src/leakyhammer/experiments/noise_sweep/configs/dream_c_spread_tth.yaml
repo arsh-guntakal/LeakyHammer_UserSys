@@ -1,0 +1,31 @@
+# DREAM-C T_TH ablation with the spread-probe receiver (dream_k8_spread).
+#
+# The receiver probes with stride 1 over 8192 rows -- one row per DCT gang
+# counter -- so its own activations spread evenly over every counter and stay
+# well under even the lowest threshold swept. This removes the receiver
+# self-triggering that made idle (0x00) windows contain rounds at low T_TH with
+# the 2048-row receiver, so the measured error rate reflects only the sender's
+# rounds. Everything else matches the k = 8 receiver (dream_k8_w100_longstall):
+# 100 us window, counts accesses slower than 2 us, 5 us end-of-window margins.
+#
+# T_TH 128..2048 = T_RH 256..4096 (the team's T_RH grid), plus the
+# mitigation-disabled control; no noise and the three default noise rates.
+# 6 variants x 4 patterns x 4 = 96 simulations. A valid run has 0 resyncs; with
+# a working fix the idle (0x00) runs report ~0 spikes at every threshold.
+#
+# Run (from a built checkout of this branch, inside the container):
+#   .venv/bin/python -m leakyhammer.experiments.noise_sweep.run \
+#       --config src/leakyhammer/experiments/noise_sweep/configs/dream_c_spread_tth.yaml \
+#       --batch dream_c_spread_tth -j <jobs>
+# Each run peaks near 3 GB of RAM; set -j to what the machine's memory allows.
+patterns: ["0x00", "0x55", "0xAA", "0xFF"]
+msg_bytes: 100
+baseline: true
+noise: true
+variants:
+  - {defense: dream_k8_spread, overrides: {threshold: 128, vertical_sharing: 8, gang_size: 256, seed: 42}}
+  - {defense: dream_k8_spread, overrides: {threshold: 256, vertical_sharing: 8, gang_size: 256, seed: 42}}
+  - {defense: dream_k8_spread, overrides: {threshold: 512, vertical_sharing: 8, gang_size: 256, seed: 42}}
+  - {defense: dream_k8_spread, overrides: {threshold: 1024, vertical_sharing: 8, gang_size: 256, seed: 42}}
+  - {defense: dream_k8_spread, overrides: {threshold: 2048, vertical_sharing: 8, gang_size: 256, seed: 42}}
+  - {defense: dream_k8_spread, overrides: {threshold: 1000000000, vertical_sharing: 8, gang_size: 256, seed: 42}}

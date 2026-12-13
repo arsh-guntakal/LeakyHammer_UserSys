@@ -252,6 +252,59 @@ DEFENSES: Dict[str, Defense] = {
                 "DREAM_DRFMAB_UPPER_NS=3800",
             ),
         ),
+        # dream_k8_w100 with a receiver built for the round of eight DRFMab.
+        # A probe sees a periodic refresh at 300-550 ns and a sharing-8 round
+        # above 3 us, with nothing in between (latency_histogram at T_TH 512),
+        # so the receiver counts only accesses slower than 2 us instead of
+        # every refresh. Sender and receiver stop 5 us before a window ends,
+        # more than one 3.3 us round, so a round cannot run into the next
+        # window.
+        Defense(
+            name="dream_k8_w100_longstall",
+            config_file="dream.yaml",
+            txn_period_ns=100000,
+            noise_rates=_RFM_NOISE,
+            poc_options="100000 5 0x00 UTECE",
+            plugin_impl="DREAM",
+            poc_message="UTECE",
+            attack_dir="dream",
+            legacy_stem="dream",
+            defines=(
+                "DREAM_DCT_ENTRIES=8192",
+                "DREAM_PROBE_ROWS=2048",
+                "DREAM_DRFMAB_CAP_NS=2000",
+                "DREAM_DRFMAB_UPPER_NS=10000",
+                "DREAM_RECV_MARGIN_NS=5000",
+                "DREAM_SEND_MARGIN_NS=5000",
+            ),
+        ),
+        # dream_k8_w100_longstall with the receiver's probe spread over every
+        # DCT counter: stride 1 and one row per counter (8192), so the probe
+        # touches each counter once instead of pushing a few of them toward the
+        # threshold itself. This keeps the receiver's own activations well under
+        # even the lowest threshold swept, so idle windows stay round-free and
+        # the measured error rate reflects only the sender's rounds. Everything
+        # else matches dream_k8_w100_longstall.
+        Defense(
+            name="dream_k8_spread",
+            config_file="dream.yaml",
+            txn_period_ns=100000,
+            noise_rates=_RFM_NOISE,
+            poc_options="100000 5 0x00 UTECE",
+            plugin_impl="DREAM",
+            poc_message="UTECE",
+            attack_dir="dream",
+            legacy_stem="dream",
+            defines=(
+                "DREAM_DCT_ENTRIES=8192",
+                "DREAM_PROBE_ROWS=8192",
+                "DREAM_PROBE_ROW_STRIDE=1",
+                "DREAM_DRFMAB_CAP_NS=2000",
+                "DREAM_DRFMAB_UPPER_NS=10000",
+                "DREAM_RECV_MARGIN_NS=5000",
+                "DREAM_SEND_MARGIN_NS=5000",
+            ),
+        ),
         # Hammer harness, not a defense: it reuses prac.yaml only so the
         # simulator has a valid Ramulator config.
         Defense(

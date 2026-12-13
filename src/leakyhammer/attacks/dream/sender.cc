@@ -109,7 +109,7 @@ int main(int argc, char *argv[]) {
         data_pattern_bytes.push_back(byte);
     }
 
-    uint32_t dream_timeout = dream_txn_period - 500;
+    uint32_t dream_timeout = dream_txn_period - DREAM_SEND_MARGIN_NS;
     std::printf("[DREAM-SEND] txn_period: %d msg_bytes: %d data_pattern: %s\n",
                 dream_txn_period, msg_bytes, pattern_str.c_str()); FLUSH();
 

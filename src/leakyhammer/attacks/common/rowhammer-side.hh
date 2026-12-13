@@ -63,7 +63,7 @@
 // (~3 us at the DRAM, ~2-7 us CPU-visible) and these constants were
 // 2000 / 7500. Don't be tempted to "go back" to those values — DRFMab now
 // lives where RFM does.
-#define DREAM_DRFMAB_CAP_NS   250     // Lower bound: above a normal row miss
+// DREAM_DRFMAB_CAP_NS, the lower bound, is defined at the end of this file.
 #ifndef DREAM_DRFMAB_UPPER_NS
 #define DREAM_DRFMAB_UPPER_NS 1300    // Upper bound: below a PRAC back-off / periodic stall
 #endif
@@ -176,5 +176,12 @@ void rrs_send(std::vector<char*>& row_ptrs, uint32_t timeout);
 bool rrs_receive(std::vector<char*>& row_ptrs, uint32_t timeout);
 bool rrs_receive_poc(std::vector<char*>& row_ptrs, uint32_t timeout);
 
+
+// Lower bound of the DREAM-C receiver's latency band: above a normal row miss.
+// It is defined here, below all code, so that a build can override it without
+// shifting the line numbers the programs embed in their debug information.
+#ifndef DREAM_DRFMAB_CAP_NS
+#define DREAM_DRFMAB_CAP_NS   250
+#endif
 
 #endif  // ROWHAMMER_SIDECH_H_

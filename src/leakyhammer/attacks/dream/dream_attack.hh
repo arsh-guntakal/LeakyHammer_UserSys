@@ -38,7 +38,7 @@
 #ifndef DREAM_PROBE_ROWS
 #define DREAM_PROBE_ROWS        16384  // distinct receiver rows (one DCT entry each)
 #endif
-#define DREAM_PROBE_ROW_STRIDE  4      // 16384 * 4 = the 65536 rows of a bank
+// DREAM_PROBE_ROW_STRIDE is defined, overridably, at the end of this file.
 #define DREAM_CONFLICT_ROWS     16     // conflict rows per sender bank
 
 // What the sender transmits in window "w" of a message of "msg_bits" bits.
@@ -85,5 +85,28 @@ inline void dream_conflict_hammer(char* target_a, char* target_b,
         }
     }
 }
+
+// How long before a window ends the receiver stops probing and the sender stops
+// hammering. Each must exceed one mitigation round, or a round started near the
+// end runs past it: the defaults fit a single 411 ns round, and a build for
+// vertical sharing k (a k x 411 ns round) raises both. They are defined here,
+// below all code, so that overriding them shifts no line the programs embed in
+// their debug information.
+#ifndef DREAM_RECV_MARGIN_NS
+#define DREAM_RECV_MARGIN_NS    2000
+#endif
+#ifndef DREAM_SEND_MARGIN_NS
+#define DREAM_SEND_MARGIN_NS    500
+#endif
+// Probe-row spacing. The receiver probes rows 0, STRIDE, 2*STRIDE, ..., each
+// of which maps (XOR the bank mask) to one DCT counter; rows below
+// DREAM_DCT_ENTRIES land on distinct counters. The default 4 lays 16384 rows
+// over the 65536-row bank but reaches only DREAM_DCT_ENTRIES/4 counters, so a
+// receiver that probes continuously can push those few counters past a low
+// threshold itself. A build overrides this to 1 (with as many rows as there
+// are counters) so the probe touches every counter once and cannot.
+#ifndef DREAM_PROBE_ROW_STRIDE
+#define DREAM_PROBE_ROW_STRIDE  4
+#endif
 
 #endif  // DREAM_ATTACK_HH_

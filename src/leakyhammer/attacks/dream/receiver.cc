@@ -99,7 +99,7 @@ int main(int argc, char *argv[]) {
     // receiver's NEXT window (which was sleeping for those 7 us). The
     // leakage gave false-positive spikes on "0" windows -- exactly the
     // misaligned bit pattern we observed before this fix.
-    uint32_t dream_timeout = dream_txn_period - 2000;
+    uint32_t dream_timeout = dream_txn_period - DREAM_RECV_MARGIN_NS;
 
     srand(0xdead);
 
